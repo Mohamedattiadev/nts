@@ -2110,6 +2110,7 @@ const Trash = {
   list(f) { return S.items.filter(i => i.deleted && !i.purged && i.deletedAt && i.type !== 'vault' && i.type !== 'bridge' && (!f || f.test(i))).sort((a, b) => b.deletedAt - a.deletedAt); },
   async purge(items) { // tombstone only: other devices learn it is gone; the file goes too
     items = [...items, ...items.flatMap(i => (i.conv?.kids || []).map(byId).filter(Boolean))];
+    await Cloud.retire(items);
     for (const i of items) { DB.del('files', i.id); DB.del('files', i.id + ':t'); DB.del('files', i.id + ':m'); }
     await upsert(items.map(i => ({ id: i.id, deleted: true, purged: true, ts: i.ts, type: i.type })));
   },
@@ -3294,6 +3295,7 @@ async function showPreview(i, box = $('#filePrev')) {
 }
 
 // ---------- LaTeX: .toc → numbered contents with page numbers, .tex/.bbl → readable page; maths with KaTeX, loaded only when opened (79) ----------
+const safeUrl = u => /^(https?:|mailto:|#)/i.test(u.trim()) ? u.trim() : '#';
 const Tex = {
   can: i => /^(tex|ltx|toc|lof|lot|bbl)$/.test(Docs.ext(i)),
   ACC: { '"': '̈', "'": '́', '`': '̀', '^': '̂', '~': '̃', c: '̧', u: '̆', v: '̌', H: '̋', '.': '̇', '=': '̄', k: '̨', r: '̊' },
@@ -3332,8 +3334,8 @@ const Tex = {
         if (name === 'textcolor' || name === 'colorbox') { j = this.arg(s, j)[1]; }
         if (name === 'makebox' || name === 'framebox') { j = this.opt(s, j)[1]; j = this.opt(s, j)[1]; }
         if (this.WRAP[name]) { const [a, n] = this.arg(s, j), t = this.WRAP[name]; o += `<${t}>${this.inl(a)}</${t.split(' ')[0]}>`; i = n; continue; }
-        if (name === 'url' || name === 'path') { const [a, n] = this.arg(s, j); o += `<a href="${esc(a)}" target="_blank" rel="noopener">${esc(a)}</a>`; i = n; continue; }
-        if (name === 'href') { const [u, n] = this.arg(s, j), [t, n2] = this.arg(s, n); o += `<a href="${esc(u)}" target="_blank" rel="noopener">${this.inl(t)}</a>`; i = n2; continue; }
+        if (name === 'url' || name === 'path') { const [a, n] = this.arg(s, j); o += `<a href="${esc(safeUrl(a))}" target="_blank" rel="noopener">${esc(a)}</a>`; i = n; continue; }
+        if (name === 'href') { const [u, n] = this.arg(s, j), [t, n2] = this.arg(s, n); o += `<a href="${esc(safeUrl(u))}" target="_blank" rel="noopener">${this.inl(t)}</a>`; i = n2; continue; }
         if (name === 'footnote') { const [, n0] = this.opt(s, j), [a, n] = this.arg(s, n0); this.notes.push(this.inl(a)); const k = this.notes.length; o += `<sup class="tex-fn"><a href="#tex-fn-${k}">${k}</a></sup>`; i = n; continue; }
         if (/^(cite|citep|citet|citealp|parencite|textcite|autocite|nocite)$/.test(name)) { const [, n0] = this.opt(s, j), [, n1] = this.opt(s, n0), [a, n] = this.arg(s, n1); if (name !== 'nocite') o += `<span class="tex-cite">[${esc(a.split(',').map(x => this.bib[x.trim()] || x.trim()).join(', '))}]</span>`; i = n; continue; }
         if (/^(ref|eqref|autoref|cref|Cref|pageref|nameref)$/.test(name)) { const [a, n] = this.arg(s, j), v = this.labels[a.trim()]; o += `<span class="tex-ref">${esc(name === 'eqref' ? `(${v || '?'})` : v || '?')}</span>`; i = n; continue; }
@@ -4244,7 +4246,7 @@ const Wipe = {
       <button class="btn secondary wp-bk" data-backup>${ic('down', 'sm')}Önce yedek indir</button>
       <div class="wp-opts" role="radiogroup">
         <label class="wp-o"><input type="radio" name="wscope" value="here" checked><span><b>Sadece bu cihazdan</b><small>Bu tarayıcıdaki kayıtlar, dosyalar, önbellek ve ayarlar. ${cloud ? 'Google oturumu kapanır; buluttaki kayıtlar durur.' : ''}</small></span></label>
-        <label class="wp-o${cloud ? '' : ' off'}"><input type="radio" name="wscope" value="all" ${cloud ? '' : 'disabled'}><span><b>Her yerden</b><small>${cloud ? `Bu cihaz + buluttaki (${esc(Cloud.email())}) kayıtlar ve dosyalar. Başka cihazda açık kalan kopyalar orada durur; orada da sil.` : 'Google ile giriş yapınca seçilebilir.'}</small></span></label>
+        <label class="wp-o${cloud ? '' : ' off'}"><input type="radio" name="wscope" value="all" ${cloud ? '' : 'disabled'}><span><b>Her yerden</b><small>${cloud ? `Bu cihaz + buluttaki (${esc(Cloud.email())}) kayıtlar ve dosyalar${gh ? ' + GitHub\'daki günlük yedek' : ''}. Başka cihazda açık kalan kopyalar orada durur; orada da sil.` : 'Google ile giriş yapınca seçilebilir.'}</small></span></label>
       </div>
       ${gh ? `<p class="hint">GitHub repolarındaki dosyalar silinmez (nts-files-…). İstersen <a href="https://github.com/${esc(gh.login || '')}?tab=repositories&q=nts-files" target="_blank" rel="noopener">GitHub'da</a> kendin sil.</p>` : ''}
       <label class="set-field"><span>Onaylamak için <b>SİL</b> yaz</span><input id="wipeTxt" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="SİL"></label>
@@ -4260,6 +4262,7 @@ const Wipe = {
     try {
       if (all && Cloud.on()) {
         const uid = Cloud.s.user.id, del = { method: 'DELETE', headers: { prefer: 'return=minimal' } };
+        msg.textContent = 'GitHub yedeği siliniyor…'; await Backup.drop(); // 171: "her yerden" means the backup too
         msg.textContent = 'Buluttaki dosyalar siliniyor…'; await this.rmFiles(uid + '/');
         msg.textContent = 'Buluttaki kayıtlar siliniyor…';
         try { await Cloud.req(`/rest/v1/nts_heavy?user_id=eq.${uid}`, del); } catch { } // the table may not exist
@@ -4807,10 +4810,20 @@ function onThisDay() {
 }
 function otdHtml() {
   const f = S.filter; if (S.listFrom || (S.searchOn && S.q.trim()) || f.type !== 'all' || f.tag || f.list || f.star || f.color || f.src) return '';
-  const o = onThisDay(); if (!o) return '';
   try { if (localStorage.getItem('hn-otd-hide') === dayKey(now())) return ''; } catch { }
+  const o = onThisDay(); if (!o) return lookBackHtml();
   const t = o.list.slice(0, 3).map(i => esc(titleOf(i))).join(' · ');
   return `<div class="otd">${ic('clock', 'sm')}<div class="otd-b"><b>${o.label}</b><span>${o.list.length} kayıt${Summ.day(o.k) ? ' · ' + esc(Summ.day(o.k)) : ''}</span><small>${t}</small></div><button class="btn secondary sm" data-otd="${o.k}">Göster</button><button class="icon-btn sm" data-otdx title="Bugün gizle" aria-label="Bugün gizle">${ic('x', 'sm')}</button></div>`;
+}
+// 171: on days without "Geçen yıl bugün": three older records, the same three all day, others tomorrow
+function lookBack() {
+  const day = dayKey(now()), lim = now() - 30 * 864e5, h = t => { let x = 2166136261; for (const c of t) x = Math.imul(x ^ c.charCodeAt(0), 16777619); return x >>> 0; };
+  const pool = alive().filter(i => i.ts < lim && !i.parent && !i.archive && !i.todo && !i.conv && ['note', 'link', 'file'].includes(i.type) && (i.title || (i.text || '').length > 20 || i.fileName));
+  return pool.length < 3 ? [] : pool.map(i => [h(day + i.id) / (i.starred ? 3 : 1), i]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(x => x[1]);
+}
+function lookBackHtml() {
+  const l = lookBack(); if (!l.length) return '';
+  return `<div class="otd lb"><div class="otd-b"><b>Bunları hatırlıyor musun?</b>${l.map(i => `<button class="lb-i" data-lb="${esc(i.id)}"><span dir="auto">${esc(titleOf(i))}</span><small>${new Date(i.ts).toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' })}</small></button>`).join('')}</div><button class="icon-btn sm" data-otdx title="Bugün gizle" aria-label="Bugün gizle">${ic('x', 'sm')}</button></div>`;
 }
 // 60: a GitHub-style year of days; tap a day to see it
 const Heat = {
@@ -7113,6 +7126,8 @@ const Cloud = {
         catch (e) { console.warn('nts_heavy', e.message); this.noHeavy = true; parts.forEach(p => { p.light = p.i; }); } // table not created yet: everything in one row, as before
       }
       const rows = await Promise.all(parts.map(async p => ({ user_id: this.s.user.id, id: p.i.id, updated_at: p.i.updatedAt || 0, ...(await this.pack(p.light)) })));
+      const gone = part.filter(id => map.get(id)?.purged); // deleted forever: its long texts go too
+      if (gone.length && !this.noHeavy) await this.req(`/rest/v1/nts_heavy?id=in.(${encodeURIComponent(gone.map(x => `"${x}"`).join(','))})`, { method: 'DELETE' });
       await this.req('/rest/v1/nts_items?on_conflict=user_id,id', { method: 'POST', headers: { 'content-type': 'application/json', prefer: 'resolution=merge-duplicates,return=minimal' }, body: JSON.stringify(rows) });
       // re-read: edits made while this was uploading must stay dirty
       const left = new Set((await DB.get('kv', 'sb-dirty')) || []), b = (await DB.get('kv', 'sb-base')) || {};
@@ -7121,6 +7136,17 @@ const Cloud = {
     }
     const left = ((await DB.get('kv', 'sb-dirty')) || []).filter(id => map.has(id) || !dirty.has(id)); await DB.put('kv', left, 'sb-dirty');
     return ids.length > 0;
+  },
+  async retire(items) { // remember cloud copies that must go
+    const old = items.flatMap(i => [i.sbPath, i.sbThumb]).filter(Boolean);
+    await DB.put('kv', [...new Set([...((await DB.get('kv', 'sb-old')) || []), ...old])], 'sb-old');
+  },
+  async dropOld() { // only after every file has its new copy
+    const old = (await DB.get('kv', 'sb-old')) || []; if (!old.length) return;
+    if (S.items.some(i => i.type === 'file' && !i.deleted && !i.fileSkip && !i.sbPath && !i.ghPath)) return;
+    const used = new Set(S.items.flatMap(i => [i.sbPath, i.sbThumb])), prefixes = old.filter(p => !used.has(p));
+    if (prefixes.length) await this.req('/storage/v1/object/nts-files', { method: 'DELETE', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ prefixes }) });
+    await DB.del('kv', 'sb-old');
   },
   async uploadFiles() {
     if (Repo.on()) return Repo.uploadFiles(); // files go to the GitHub repos once GitHub is connected
@@ -7141,6 +7167,7 @@ const Cloud = {
       try { await this.req('/storage/v1/object/nts-files/' + path, { method: 'POST', headers: { 'x-upsert': 'true', 'content-type': Crypt.key ? 'application/octet-stream' : 'image/webp' }, body }); await upsert([{ ...byId(i.id), sbThumb: path }]); n++; }
       catch (e) { console.warn('thumb upload', e.message); break; }
     }
+    await this.dropOld();
     return n;
   },
   async downloadFile(i) {
@@ -7230,14 +7257,25 @@ const Sync = {
   // 110: ONE sync state, one place that shows it (the cloud button top right) and one sentence that explains it.
   // phase: idle (never ran) · busy · ok · err; n = changes on this device not yet sent; at = last good sync
   st: { phase: 'idle', err: '', at: 0, n: 0 },
-  set(p) { Object.assign(this.st, p); this.paint(); },
+  // 171: since when the server has not answered (kept over restarts); after a day the message says so and offers a backup
+  DOWN: /(Sunucu|hatası) 5\d\d|Failed to fetch|NetworkError|Load failed|network|zaman|timed? ?out/i,
+  down: 0,
+  async loadDown() { this.down = (await DB.get('kv', 'sync-down')) || 0; },
+  set(p) {
+    if (p.phase === 'ok' && this.down) { this.down = 0; DB.del('kv', 'sync-down'); }
+    else if (p.phase === 'err' && !this.down && navigator.onLine && this.DOWN.test(p.err || '')) { this.down = now(); DB.put('kv', this.down, 'sync-down'); }
+    Object.assign(this.st, p); this.paint();
+  },
+  downDays() { return this.down ? Math.floor((now() - this.down) / 864e5) : 0; },
   async count() { const n = Cloud.on() ? ((await DB.get('kv', 'sb-dirty')) || []).length : GH.ready() ? ((await DB.get('kv', 'dirty')) || []).length : 0; if (n !== this.st.n) this.set({ n }); },
   view() { // → { k: ok|busy|wait|off|err, t: short label, d: the sentence }
     const s = this.st, n = s.n, ch = `${n} değişiklik`, when = s.at ? new Date(s.at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' }) : '';
     if (!this.ready()) return null;
     if (!navigator.onLine) return { k: 'off', t: 'Çevrimdışı', d: n ? `İnternet yok. ${ch} bu cihazda güvende, bağlanınca kendiliğinden gider.` : 'İnternet yok. Yazdıkların bu cihazda güvende, bağlanınca gider.' };
     if (s.phase === 'busy') return { k: 'busy', t: 'Gönderiyor', d: n ? `${ch} gönderiliyor…` : 'Öteki cihazlarla eşitleniyor…' };
-    if (s.phase === 'err') { const e = s.err || '', why = /40[13]|token|oturum|giriş/i.test(e) ? 'Oturumun düşmüş olabilir; Ayarlar\'dan yeniden Google ile gir.' : /GitHub/.test(e) ? e + '.' : /50\d|Failed to fetch|NetworkError|network|zaman/i.test(e) ? 'Sunucuya şu an ulaşılamıyor.' : e + '.';
+    if (s.phase === 'err') { const e = s.err || '', srv = this.DOWN.test(e), dd = this.downDays();
+      if (srv && dd) return { k: 'err', bk: true, t: 'Sorun', d: `Sunucu ${dd} gündür cevap vermiyor, kendiliğinden düzelmeyebilir. ${n ? `${ch} yalnız bu cihazda. ` : ''}Yedek indir ve tarayıcı verilerini silme.` };
+      const why = srv && !/GitHub/.test(e) ? 'Sunucuya şu an ulaşılamıyor.' : /40[13]|token|oturum|giriş/i.test(e) ? 'Oturumun düşmüş olabilir; Ayarlar\'dan yeniden Google ile gir.' : /GitHub/.test(e) ? e + '.' : e + '.';
       return { k: 'err', t: 'Sorun', d: `${why} Kayıtların bu cihazda güvende${n ? ` (${ch} bekliyor)` : ''}; biraz sonra kendiliğinden yeniden denenecek.` }; }
     if (n) return { k: 'wait', t: 'Sırada', d: `${ch} birazdan gönderilecek.` };
     if (s.phase === 'ok') return { k: 'ok', t: 'Eşit', d: `Her şey eşit: telefon ve bilgisayar aynı kayıtları görüyor.${when ? ` Son eşitleme ${when}.` : ''}` };
@@ -7259,10 +7297,10 @@ const Sync = {
     if (!p) { p = document.createElement('div'); p.id = 'syncPop'; p.className = 'pop sync-pop'; p.setAttribute('role', 'dialog'); p.setAttribute('aria-label', 'Senkron durumu'); document.body.appendChild(p);
       document.addEventListener('pointerdown', e => { if (!p.hidden && !e.target.closest('#syncPop,#syncBtn')) p.hidden = true; });
       document.addEventListener('keydown', e => { if (e.key === 'Escape' && !p.hidden) p.hidden = true; });
-      p.addEventListener('click', e => { const d = e.target.closest('[data-sy]')?.dataset.sy; if (d === 'now') { this.set({ err: '' }); this.run(); } else if (d === 'set') { p.hidden = true; openSettings(); } }); }
+      p.addEventListener('click', e => { const d = e.target.closest('[data-sy]')?.dataset.sy; if (d === 'now') { this.set({ err: '' }); this.run(); } else if (d === 'bk') exportBackup(); else if (d === 'set') { p.hidden = true; openSettings(); } }); }
     p.dataset.k = v.k;
     p.innerHTML = `<div class="sy-h"><span class="sy-dot"></span><b>${esc(v.t)}</b>${Cloud.on() ? `<small>${esc(Cloud.email())}</small>` : '<small>GitHub</small>'}</div><p class="sy-d" dir="auto">${esc(v.d)}</p>
-      <div class="sy-a">${v.k === 'busy' || v.k === 'off' ? '' : `<button class="btn secondary sm" data-sy="now">${ic('repeat', 'sm')}Şimdi eşitle</button>`}<button class="btn ghost sm" data-sy="set">Ayarlar</button></div>`;
+      <div class="sy-a">${v.k === 'busy' || v.k === 'off' ? '' : `<button class="btn secondary sm" data-sy="now">${ic('repeat', 'sm')}Şimdi eşitle</button>`}${v.bk ? `<button class="btn secondary sm" data-sy="bk">${ic('down', 'sm')}Yedek indir</button>` : ''}<button class="btn ghost sm" data-sy="set">Ayarlar</button></div>`;
     if (!redraw) { const r = b.getBoundingClientRect(); p.hidden = false; p.style.top = r.bottom + 8 + 'px'; p.style.right = Math.max(8, innerWidth - r.right) + 'px'; p.style.left = 'auto'; }
   },
   downloadFile(i) { return i.sbPath ? Cloud.downloadFile(i) : GH.downloadFile(i); },
@@ -7583,9 +7621,18 @@ async function importBookmarks(file) {
   for (let k = 0; k < made.length; k += 500) await upsert(made.slice(k, k + 500));
   toast(`${made.length} yer imi içe aktarıldı`, 3500, 'check');
 }
+// a backup can come from someone else: ids, types, colours and numbers go into the page as they are, so only plain values may pass
+function cleanItem(x) {
+  if (!x || typeof x.id !== 'string' || !/^[^<>"'&\s]{1,200}$/.test(x.id) || !/^[a-z]{1,20}$/.test(x.type)) return null;
+  const y = { ...x };
+  for (const k of ['color', 'prio']) if (y[k] != null && !/^[\w-]{0,30}$/.test(y[k])) delete y[k];
+  for (const k of ['ts', 'updatedAt', 'createdAt', 'seenAt', 'deletedAt', 'size', 'w', 'h']) if (y[k] != null && !Number.isFinite(y[k])) delete y[k];
+  for (const k of ['tags', 'vtags', 'boards', 'lists', 'hues', 'highlights', 'links']) if (y[k] != null && !Array.isArray(y[k])) delete y[k];
+  y.ts ??= now(); return y;
+}
 async function importBackup(file) {
   const zip = await (await needZip()).loadAsync(file);
-  const items = JSON.parse(await zip.file('items.json').async('string'));
+  const items = JSON.parse(await zip.file('items.json').async('string')).map(cleanItem).filter(Boolean);
   const local = new Map(S.items.map(i => [i.id, i]));
   const take = items.filter(x => !local.has(x.id) || (x.updatedAt || 0) > (local.get(x.id).updatedAt || 0));
   for (const x of take) { const f = zip.file('files/' + x.id); if (f) await DB.put('files', { id: x.id, blob: await f.async('blob') }); }
@@ -7641,12 +7688,18 @@ const Lock = {
   },
   async enable(pass) {
     const { key, check } = await Crypt.derive(pass);
+    await this.fetchAll();
     this.conf = { check, timeout: 5 }; await DB.put('kv', this.conf, 'lock'); Crypt.key = key;
     await this.reupload();
   },
-  async disable() { this.conf = null; await DB.del('kv', 'lock'); await DB.del('kv', 'lock-bio'); Crypt.key = null; await this.reupload(); },
+  async fetchAll() { // every file must be on this device before the key changes
+    for (const i of S.items.filter(i => i.type === 'file' && i.sbPath && !i.deleted))
+      if (!await DB.get('files', i.id) && !await blobFor(i)) throw new Error('Dosya indirilemedi: ' + i.id);
+  },
+  async disable() { await this.fetchAll(); this.conf = null; await DB.del('kv', 'lock'); await DB.del('kv', 'lock-bio'); Crypt.key = null; await this.reupload(); },
   async reupload() { // rewrite everything in the repo in the new form (encrypted / plain)
-    const files = S.items.filter(i => i.type === 'file' && (i.fileSynced || i.sbPath)).map(i => ({ ...i, fileSynced: false, sbPath: null }));
+    const files = S.items.filter(i => i.type === 'file' && (i.fileSynced || i.sbPath)).map(i => ({ ...i, fileSynced: false, sbPath: null, sbThumb: null }));
+    await Cloud.retire(S.items);
     if (files.length) await upsert(files, { sync: false });
     await DB.put('kv', {}, 'shas'); await DB.put('kv', [...new Set(S.items.map(i => monthOf(i.ts)))], 'dirty');
     await DB.put('kv', S.items.map(i => i.id), 'sb-dirty');
@@ -7780,6 +7833,61 @@ const Repo = {
       }
     } catch (e) { console.warn('repo', e); Sync.set({ phase: 'err', err: 'GitHub: ' + e.message }); } finally { this.busy = false; }
     return n;
+  },
+};
+
+// ---------- 171: a copy of all records in the private files repo, once a day (nothing is written to this device's disk) ----------
+// Branch `nts-yedek`: one gzip per weekday (the last 7 days) + son.json. Each backup is a commit without a parent, so old ones
+// don't pile up in the repo. Files are already in the repo; the GitHub login and the bridge address are left out.
+const Backup = {
+  BR: 'nts-yedek', SKIP: new Set(['ghlink', 'bridge']), busy: false, st: null,
+  repo() { return Repo.link()?.repos?.[0] || null; },
+  async load() { this.st = (await DB.get('kv', 'gh-backup')) || null; },
+  async save(st) { this.st = st; await DB.put('kv', st, 'gh-backup'); },
+  async gz(list) { // in pieces, so the page never freezes with thousands of records
+    const cs = new CompressionStream('gzip'), w = cs.writable.getWriter(), out = new Response(cs.readable).arrayBuffer(), te = new TextEncoder();
+    for (let k = 0; k < list.length; k += 300) { await w.write(te.encode((k ? ',' : '[') + list.slice(k, k + 300).map(i => JSON.stringify(i)).join(','))); await new Promise(r => setTimeout(r, 0)); }
+    await w.write(te.encode(list.length ? ']' : '[]')); await w.close(); return new Uint8Array(await out);
+  },
+  async gunzip(bytes) { return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).text(); },
+  async post(path, body, method = 'POST') { return (await Repo.api(`/repos/${this.repo()}/git/${path}`, { method, body: JSON.stringify(body) })).json(); },
+  async remote() { // what the repo holds now: { tree, files: { path: sha }, meta }
+    const g = `/repos/${this.repo()}/git/`, ref = await Repo.api(g + 'ref/heads/' + this.BR, { ok404: true }); if (ref.status === 404) return null;
+    const c = await (await Repo.api(g + 'commits/' + (await ref.json()).object.sha)).json(), t = await (await Repo.api(g + 'trees/' + c.tree.sha)).json();
+    const files = Object.fromEntries(t.tree.map(x => [x.path, x.sha]));
+    return { tree: c.tree.sha, files, meta: files['son.json'] ? JSON.parse(await (await this.blob(files['son.json'])).text()) : { slots: {} } };
+  },
+  async blob(sha) { return Repo.api(`/repos/${this.repo()}/git/blobs/${sha}`, {}, 'application/vnd.github.raw'); },
+  async run(force) {
+    if (this.busy || !this.repo() || !S.loaded || !navigator.onLine || (Lock.conf && !Crypt.key) || !('CompressionStream' in window)) return false;
+    const day = dayKey(now()); if (!force && this.st?.day === day) return false;
+    this.busy = true;
+    try {
+      const old = await this.remote(), last = old?.meta.last, list = S.items.filter(i => !this.SKIP.has(i.type)), n = list.filter(i => !i.deleted).length;
+      if (!force && last?.day === day) { await this.save(last); return false; } // another device did it today
+      if (!n) return false;
+      if (!force && last && n < last.n / 2) { await this.save({ ...last, few: n }); return false; } // a new or half-loaded device must not replace a full copy
+      const me = { day, at: now(), n }, slot = `gun-${new Date(now()).getDay()}.json.gz`, bytes = await Crypt.seal(await this.gz(list));
+      const b = await this.post('blobs', { content: b64enc(bytes), encoding: 'base64' });
+      const meta = { last: { ...me, slot }, slots: { ...(old?.meta.slots || {}), [slot]: me } }, file = (path, x) => ({ path, mode: '100644', type: 'blob', ...x });
+      const t = await this.post('trees', { ...(old ? { base_tree: old.tree } : {}), tree: [file(slot, { sha: b.sha }), file('son.json', { content: JSON.stringify(meta) })] });
+      const c = await this.post('commits', { message: 'Nts yedek ' + day, tree: t.sha, parents: [] });
+      if (old) await this.post('refs/heads/' + this.BR, { sha: c.sha, force: true }, 'PATCH'); else await this.post('refs', { ref: 'refs/heads/' + this.BR, sha: c.sha });
+      await this.save(meta.last); return true;
+    } catch (e) { console.warn('yedek', e); this.err = e.message; if (force) throw e; return false; } finally { this.busy = false; }
+  },
+  async restore() { // brings back what is missing here or older here; newer edits on this device stay
+    const r = await this.remote(), last = r?.meta.last; if (!last || !r.files[last.slot]) throw new Error('GitHub\'da yedek yok');
+    const list = JSON.parse(await this.gunzip(await Crypt.open(new Uint8Array(await (await this.blob(r.files[last.slot])).arrayBuffer())))).map(cleanItem).filter(Boolean);
+    const local = new Map(S.items.map(i => [i.id, i])), take = list.filter(x => !local.has(x.id) || (x.updatedAt || 0) > (local.get(x.id).updatedAt || 0));
+    for (let k = 0; k < take.length; k += 500) await upsert(take.slice(k, k + 500)); return { n: take.length, day: last.day };
+  },
+  async drop() { if (this.repo()) await Repo.api(`/repos/${this.repo()}/git/refs/heads/${this.BR}`, { method: 'DELETE', ok404: true }).catch(e => { if (e.status !== 422) throw e; }); }, // 422: there was none
+  rows() {
+    if (!this.repo()) return `<div class="set-row static">${ic('cloud')}<span>Otomatik yedek kapalı<small>Ayarlar'da GitHub'ı bağlayınca her gün private repona yedeklenir</small></span></div>`;
+    const s = this.st, when = s ? `${s.day === dayKey(now()) ? 'bugün' : new Date(s.at).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long' })} ${new Date(s.at).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' })} · ${s.n} kayıt` : 'henüz yok';
+    return `<button class="set-row" data-do="ghbackup">${ic('cloud')}<span>Şimdi GitHub'a yedekle<small>${s?.few != null ? `Durdu: bu cihazda ${s.few}, yedekte ${s.n} kayıt var. Doğruysa dokun, üstüne yazılır.` : `Her gün kendiliğinden, son 7 gün durur. Son yedek: ${when}`}</small></span></button>
+      ${s ? `<button class="set-row" data-do="ghrestore">${ic('down')}<span>GitHub yedeğinden geri getir<small>Eksik kayıtları ekler; buradaki daha yeni düzenlemelere dokunmaz</small></span></button>` : ''}`;
   },
 };
 
@@ -7963,6 +8071,7 @@ function openSettings(page = 'main') {
       <button class="set-row" data-do="exportmd">${ic('note')}<span>Markdown olarak indir<small>Obsidian ve benzerleri için: her kayıt bir .md, dosyalar attachments/ içinde</small></span></button>
       <button class="set-row" data-do="export">${ic('down')}<span>Yedek indir<small>Her şeyi tek dosya olarak indir${locked ? ' (şifreli)' : ''}</small></span></button>
       <button class="set-row" data-do="import">${ic('upload')}<span>Yedekten geri yükle</span></button>
+      ${Backup.rows()}
       <button class="set-row" data-do="dups">${ic('copy')}<span>Kopyaları birleştir<small>Aynı link, aynı dosya ya da aynı foto birden çok kayıtsa tek kayıt olur; hiçbir şey silinmez</small></span>${ic('chev', 'sm')}</button>
       <button class="set-row" data-do="mig">${ic('layers')}<span>Başka uygulamadan taşı<small>Google Keep, Apple Notes, Notion, Evernote, Telegram · önce ne geleceğini gösterir</small></span>${ic('chev', 'sm')}</button>
       <button class="set-row" data-do="bookmarks">${ic('star')}<span>Tarayıcı yer imlerini içe aktar<small>Chrome/Firefox: Yer imleri → Dışa aktar (HTML). Klasörler konu olur, aynı link iki kez eklenmez.</small></span></button>
@@ -8018,6 +8127,11 @@ function openSettings(page = 'main') {
     else if (d === 'back') openSettings(page === 'mig' || page === 'obsidian' ? 'move' : 'main');
     else if (d === 'import') $('#backupInput').click();
     else if (d === 'bookmarks') $('#bmInput').click();
+    else if (d === 'ghbackup' || d === 'ghrestore') {
+      const bk = d === 'ghbackup'; toast(bk ? 'GitHub\'a yedekleniyor…' : 'Yedek getiriliyor…', 60000);
+      try { if (bk) toast(await Backup.run(true) ? `Yedeklendi: ${Backup.st.n} kayıt` : 'Şu an yedeklenemedi, birazdan yeniden dene', 3000, 'check'); else { const r = await Backup.restore(); toast(r.n ? `${r.n} kayıt geri geldi` : 'Eksik kayıt yok, her şey burada', 3000, 'check'); } }
+      catch (e) { toast('Olmadı: ' + e.message, 5000); } openSettings('move');
+    }
     else if (d === 'export') { m.close(); exportBackup(); }
     else if (d === 'wipe') { m.close(); setTimeout(() => Wipe.open(), 250); }
     else if (d === 'exportmd') { m.close(); exportMarkdown(); }
@@ -8228,6 +8342,7 @@ function wire() {
     if (e.target.closest('[data-ljump]')) return monthJump(e.target.closest('[data-ljump]'));
     if (e.target.closest('[data-lpin]')) return Saved.save();
     const od = e.target.closest('[data-otd]'); if (od) return showFrom(dayEnd(od.dataset.otd));
+    const lb = e.target.closest('[data-lb]'); if (lb) return openItem(lb.dataset.lb);
     if (e.target.closest('[data-otdx]')) { try { localStorage.setItem('hn-otd-hide', dayKey(now())); } catch { } return render(true); }
     if (e.target.closest('[data-lnow]')) { S.listFrom = null; S.limit = 300; render(); return scrollTo(0, 0); }
     const dd = e.target.closest('[data-do]'); if (dd) { if (dd.dataset.do === 'unfilter') { if (S.folder) return Folders.close(); Object.assign(S.filter, { type: 'all', tag: null, star: false, list: null, color: null, src: null }); return render(); } if (dd.dataset.do === 'sample') return Sample.add(); if (dd.dataset.do === 'wa') $('#waInput').click(); else openSettings(); return; }
@@ -8325,7 +8440,7 @@ const Boot = {
     await DB.put('kv', S.settings, 'settings'); history.replaceState(null, '', location.pathname);
     setTimeout(() => toast('' + aiName() + ' köprüsü ayarlandı', 2500, 'check'), 500);
   }
-  await Cloud.load();
+  await Cloud.load(); await Sync.loadDown(); await Backup.load();
   if (await Lock.load()) await Lock.show();
   Lock.watch();
   // open fast with thousands of items: the last 60 days first, the rest right after in big batches (search index in a worker)
@@ -8358,6 +8473,8 @@ const Boot = {
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => { });
   AI.health(); setInterval(() => { if (!document.hidden) AI.health(); }, 20000);
   setTimeout(() => LinkMeta.run(), 4000); setTimeout(() => Sem.start(), 3000); /* 104f */ setInterval(() => { if (!document.hidden) LinkMeta.run(); }, 5 * 60e3);
+  if (S.items.length) navigator.storage?.persisted?.().then(p => p || navigator.storage.persist()).catch(() => { }); // 171: ask the browser not to clear the records when the disk is full
+  setTimeout(() => Backup.run(), 40000); setInterval(() => Backup.run(), 3600e3);
   Sync.paint(); Sync.count(); Sync.run(); Live.start(); let tick = 0; setInterval(() => { if (!document.hidden && (Cloud.on() || ++tick % 4 === 0)) Sync.schedule(); }, 30000);
   AiPick.maybe(() => Tour.maybe()); setTimeout(weeklyUnseen, 6000); setTimeout(() => Clean.nudge(), 15000); setTimeout(() => Tidy.boot(), 25000); setTimeout(() => Trash.sweep(), 8000); setTimeout(() => Hues.backfill(), 12000); setTimeout(() => Inside.run(), 9000);
   if (S.items.some(i => fileKind(i) === 'pdf')) (window.requestIdleCallback || setTimeout)(() => Prev.pdfLib());

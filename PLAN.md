@@ -1372,3 +1372,67 @@ Site:
 - `sw.js` içindeki `VERSION`'ı artır.
 
 - [ ] 163–164, 119-2, 114b (2026-11-25, C hattı): ayrıntılar NEXT_SESSION.md'de. 163: github.io'da yalnız 13 kayıt, veriler sahibin Google hesabında (mohattiads) toplanacak, Ayarlar'da cihaz/bulut sayısı + hesap satırı. Sahip "şimdi yapmayacağız, söyleyince yaparız" dedi.
+- [x] 171. (2026-12-21, commit bekliyor) Supabase duraklayınca (ücretsiz plan, az istek) hiçbir şey kaybolmasın: `Backup` günde bir tüm kayıtları private nts-files-1 reposunun
+        `nts-yedek` dalına yazar (son 7 gün, dal birikmez, bu bilgisayarın diskine yazmaz; GitHub girişi ve köprü adresi yedekte yok; uygulama şifresi varsa şifreli), Kayıtları taşı'da
+        "Şimdi GitHub'a yedekle" + "geri getir"; "her yerden sil" yedeği de siler. Kesinti 1 günü geçince bulut penceresi gün sayısını + Yedek indir'i gösterir. `storage.persist()`.
+        "Bunları hatırlıyor musun?" kartı (30 günden eski 3 kayıt, her gün başka). Test: tools/test/outage.e2e.mjs. Canlı tutma: Fluent365 workflow + PC'de supabase-keepalive.timer, 4 saatte bir.
+
+## Ürün yolu ve özellik havuzu (sahip, 2026-12-21; ayrıntı ve sıra aşağıda, başla denmeden yapılmaz)
+- (Önce (açık kalanlar)) 171'i (günlük yedek, kesinti uyarısı) commit + push et, gerçek hesapta bir yedek al ve geri getirmeyi dene.
+- (Önce (açık kalanlar)) Nts köprüsünü aç; Claude cevapları ona bağlı.
+- [ ] 172. (Aşama 1: İlk 30 saniye ve sade ekran) Önce tıklanabilir 2-3 örnek sayfa, bugünkü görünümle; sen seçmeden uygulamaya dokunulmaz.
+- [ ] 173. (Aşama 1: İlk 30 saniye ve sade ekran) İlk açılış: "Bir şey at" → düzenlenir → "Şimdi sor" → cevap. Yapay zekâ seçme penceresi kalkar.
+- [ ] 174. (Aşama 1: İlk 30 saniye ve sade ekran) Yeni kullanıcı yalnız Akış, Sor ve Pano'yu görür; gerisi kullandıkça açılır. Senin ekranın değişmez.
+- [ ] 175. (Aşama 1: İlk 30 saniye ve sade ekran) Tek kutu: kaydetme mi, arama mı, soru mu yazıdan anlaşılır; yanlış anlarsa tek dokunuşla düzelir.
+- [ ] 176. (Aşama 1: İlk 30 saniye ve sade ekran) GitHub ve köprü ayarları "Gelişmiş"e taşınır.
+- [ ] 177. (Aşama 2: Kurulumsuz yapay zekâ) Düzenleme ve Sor sunucuda çalışır (Supabase Edge Function); kişi başı günlük sınır ve toplam aylık bütçe tavanı.
+- [ ] 178. (Aşama 2: Kurulumsuz yapay zekâ) Köprü sende seçenek olarak kalır. Şifre koyanın kayıtları sunucuda okunmaz, bu açıkça yazılır.
+- [ ] 179. (Aşama 2: Kurulumsuz yapay zekâ) Nts'ye ayrı Supabase projesi, gizlilik metni, uygulama içinden hesap silme, hata takibi.
+- [ ] 180. (Aşama 3: Gerçek kişilerle deneme) 5-10 kişi, iki hafta. Ölçü: ikinci hafta en az yarısı eski bir kaydını arayıp buldu mu? İçerik toplanmaz, yalnız sayılar.
+- [ ] 181. (Aşama 3: Gerçek kişilerle deneme) (yeni) WhatsApp sohbetini içe aktarma ilk açılışın kısa yolu olsun: "3 yıllık notların içinde ara" en güçlü ilk an.
+- [ ] 182. (Aşama 3: Gerçek kişilerle deneme) (yeni) Uygulama içinde "Bulamadım" düğmesi: aramanın nerede kaçırdığını gösterir.
+- [ ] 183. (Aşama 4: Geri gelme sebebi (deneme iyi giderse)) Bugün ekranı: yaklaşan işin yanında, onunla ilgili eski kayıtlar. Sabah özetinin üstüne kurulur.
+- [ ] 184. (Aşama 4: Geri gelme sebebi (deneme iyi giderse)) (yeni) iPhone için Kestirmeler ile "Nts'ye gönder"; Android'deki Paylaş → Nts'nin karşılığı.
+- [ ] 185. (Aşama 4: Geri gelme sebebi (deneme iyi giderse)) Panoyu salt okunur linkle paylaşma; link kapatılabilir, gizli kayıtlar ve kasa asla görünmez.
+- [ ] 186. (Aşama 4: Geri gelme sebebi (deneme iyi giderse)) İngilizce, sonra Arapça (sağdan sola düzen dahil). En son ücretli plan.
+- [ ] 187. (Senin günlük kullanımın için (ürün işinden bağımsız, küçük)) Ayarlar'da tek "Durum" satırı: Supabase, son yedek, köprü, GitHub. Bugünkü gibi bir sorun günlerce fark edilmeden kalmaz.
+- [ ] 188. (Senin günlük kullanımın için (ürün işinden bağımsız, küçük)) Canlı tutma veya yedek başarısız olursa telefonuna bildirim gelsin; bugün yalnız bilgisayarda çıkıyor.
+- [ ] 189. (Senin günlük kullanımın için (ürün işinden bağımsız, küçük)) Nts reposunda otomatik test (GitHub Actions): her push'ta birim testleri ve kesinti testi koşsun. Bugün hiç yok.
+- [ ] 190. (Senin günlük kullanımın için (ürün işinden bağımsız, küçük)) app.js 8.364 satır: senkron, yedek ve pano ayrı dosyalara bölünsün; yeni işler daha az bozar.
+- [ ] 191. (Senin günlük kullanımın için (ürün işinden bağımsız, küçük)) Haftalık kısa özet: bu hafta ne kaydettin, hangi görev açık kaldı.
+- [ ] 192. (Senin seçtiklerin (öne alındı)) Her link okunsun: her linkin içi alınır ve özetlenir (bugün okuma kopyası var, özet yok).
+        YouTube'da: videonun yazısı + özet + açıklamadaki linkler ayrı ayrı açılıp kısa özetlenir; "o videoda ne diyordu?" sorulabilir.
+        Açıklamadaki linkler kartın altında "Videodaki linkler" olarak durur, ayrı kayıt olup listeyi doldurmaz.
+- [ ] 192b. (Senin seçtiklerin (öne alındı)) Etiketsizler etiketlensin: içe aktarılan, eski ya da Claude kapalıyken kaydedilen etiketsiz kayıtlar arka planda,
+        günlük sınır içinde etiketlenir. Önce mevcut konularını kullanır, yeni konu açmaz; sayı Ayarlar'da görünür, istersen geri alınır.
+- [ ] 202. (Senin seçtiklerin (öne alındı)) Not birleştirme, karışıklık olmadan: Claude yalnız önerir, sen "Birleştir" demeden olmaz. Önce yan yana önizleme;
+        eski notlar silinmez, yeni notun altında "Kaynaklar" olarak durur ve listeden gizlenir. Tek dokunuşla geri alınır.
+        Aynı not iki birleşmeye girmez, farklı konular birleşmez, çelişen bilgi işaretlenir.
+- [ ] 205. (Senin seçtiklerin (öne alındı)) Dil kendiliğinden (TR · EN · AR): sesli notta Whisper dili kendi bulur, düğme gerekmez.
+        Canlı sesli aramada tarayıcı dili önceden bilmek ister: son kullandığın dil, kutudaki yazı ve klavye dilinden seçilir.
+        Düğmeler küçük bir "Otomatik" seçeneğinin arkasına geçer, yanlışsa tek dokunuşla düzeltilir ve öğrenir.
+        Aynı kural her yerde: cevap sorunun dilinde, Arapça yazı sağdan sola, özetler kaydın dilinde.
+- [ ] 193. (Diğer fikirler) Link fiyatı izleme: kaydettiğin ürünün fiyatı düşünce haber verir.
+- [ ] 194. (Diğer fikirler) Kayıttaki tarih takvime eklenir (.ics dosyası ya da Google Takvim).
+- [ ] 195. (Diğer fikirler) Fiş ve makbuz fotoğrafından tutar, tarih ve yer çıkar; aylık harcama listesi.
+- [ ] 196. (Diğer fikirler) Kartvizit ya da ekran görüntüsünden kişi kartı: ad, telefon, e-posta.
+- [ ] 197. (Diğer fikirler) Kaydettiklerinden tekrar kartları ve kısa sınav (ders notları, kelimeler; Fluent365 ile bağlanabilir).
+- [ ] 198. (Diğer fikirler) Uzun yazıyı sesli dinleme (tarayıcının kendi sesi, ücretsiz).
+- [ ] 199. (Diğer fikirler) Konumla hatırlatma: "markete gidince süt" (telefonda, izin isteyerek).
+- [ ] 200. (Diğer fikirler) Kod parçaları için ayrı tür: dil rengi, tek dokunuşla kopyala.
+- [ ] 201. (Diğer fikirler) "Okunmamışlar" kuyruğu: kaydedip açmadığın linkler, haftada bir 3 tanesi önüne gelir.
+- [ ] 203. (Diğer fikirler) Ses kaydında konuşanları ayırma ve toplantı notu (yapılacaklar ayrı).
+- [ ] 204. (Diğer fikirler) Mevcut çeviri sesli nota ve resimdeki yazıya da uygulansın.
+- [ ] 206. (Diğer fikirler) Ölü link koruması: link kaydedilince sayfanın okuma kopyası saklanır; site kapanırsa içerik yine durur, kartta "site kapandı".
+- [ ] 207. (Diğer fikirler) PDF ve uzun yazıda "bana ne lazım?" sorusu: sayfa numarasıyla cevap, tıklayınca o sayfa açılır.
+- [ ] 208. (Diğer fikirler) Ekran görüntüsü yığını temizliği: aynı ekranın kopyaları, işi bitmiş QR/kod görüntüleri "silinebilir" diye önerilir.
+- [ ] 209. (Diğer fikirler) Kayıttan karar ve tarih çıkarma: "Ahmet'e cuma dönüş yapacağım" → görev önerisi (sesli notlar dahil).
+- [ ] 210. (Diğer fikirler) Akıllı koleksiyonlar: "tüm tarifler", "okunacak kitaplar" kendiliğinden dolan listeler; elle eklemek gerekmez.
+- [ ] 211. (Diğer fikirler) Sesle soru: Sor modunda konuşarak sor, cevabı sesli dinle (198 ile birlikte).
+- [ ] 212. (Diğer fikirler) Bilgisayarda yaptığın işten bağlam: hızlı kutudan kaydederken açık pencere/site adı kayda eklenir (isteğe bağlı).
+- [ ] 213. (Diğer fikirler) Yıl sonu özeti: yılın en çok kaydettiğin konuları, en çok döndüğün kayıtlar (paylaşılabilir kart).
+- [ ] 214. (Diğer fikirler) Haftalık "unutulanlar": yıldızlı ama 3 aydır açılmamış kayıtlar.
+- (Bu sürede yapılmaz) Yeni çizim aracı, animasyon, görünüm ve kimlik işi.
+- (Senin kararın gereken) Telegram ve e-postayla kaydetmeyi 25 Kasım'da "gerek yok" diye kaldırmıştın. Başkaları için geri gelsin mi? Önerim: denemeden sonra karar ver.
+- (Senin kararın gereken) Sunucudaki yapay zekâ için aylık en çok kaç dolar? Tutar belli olmadan 177 başlamaz.
+- (Senin kararın gereken) Deneme kimlerle: öğrenciler mi, yakın çevren mi? Önerim: kendine WhatsApp'tan mesaj atan 5-10 tanıdık.

@@ -1,0 +1,22 @@
+d-light | not kaydet | 2 dokunuş | 749 ms
+d-light | link kaydet | 2 dokunuş | 647 ms
+d-light | dosya ekle | 2 dokunuş | 841 ms
+d-light | bul (arama) | 2 dokunuş | 1461 ms
+d-light | Claude'a sor | 3 dokunuş | 1754 ms
+d-light | görev ekle + bitir | 4 dokunuş | 1489 ms
+d-light | panoda taşı | 2 dokunuş | 1044 ms
+d-light | kayıt penceresi | 1 dokunuş | 975 ms
+d-light | şifrelerim | 2 dokunuş | 866 ms
+d-light | ayarlar + Google | 1 dokunuş | 611 ms
+d-light | içe aktarma bul | 2 dokunuş | 848 ms
+m-dark | not kaydet | 2 dokunuş | 512 ms
+m-dark | link kaydet | 2 dokunuş | 586 ms
+m-dark | dosya ekle | 2 dokunuş | 745 ms
+m-dark | bul (arama) | 2 dokunuş | 1536 ms
+m-dark | Claude'a sor | 3 dokunuş | 1608 ms
+m-dark | görev ekle + bitir | 4 dokunuş | 1461 ms
+m-dark | panoda taşı | 2 dokunuş | 1096 ms
+m-dark | kayıt penceresi | 1 dokunuş | 1051 ms
+m-dark | şifrelerim | 2 dokunuş | 980 ms
+m-dark | ayarlar + Google | 1 dokunuş | 750 ms
+m-dark | içe aktarma bul | 2 dokunuş | 936 ms

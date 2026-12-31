@@ -429,10 +429,11 @@ async function meta(url) {
     while (size < 512 * 1024) { const { done, value } = await reader.read(); if (done) break; size += value.length; html += Buffer.from(value).toString('utf8'); if (html.includes('</head>')) break; }
     reader.cancel().catch(() => {});
     const m = (re) => { const x = html.match(re); return x ? decode(x[1]) : undefined; };
-    const og = p => m(new RegExp(`<meta[^>]+(?:property|name)=["']${p}["'][^>]+content=["']([^"']*)["']`, 'i'))
-      || m(new RegExp(`<meta[^>]+content=["']([^"']*)["'][^>]+(?:property|name)=["']${p}["']`, 'i'));
+    // tags are cut out first and are never longer than 3,000 characters: an endless "<meta <meta <meta" page stays cheap
+    const tags = html.match(/<meta\b[^<>]{0,3000}>/gi) || [];
+    const og = p => { const x = tags.find(x => new RegExp(`(?:property|name)=["']${p}["']`, 'i').test(x))?.match(/\bcontent=["']([^"']*)["']/i); return x ? decode(x[1]) : undefined; };
     return {
-      title: og('og:title') || m(/<title[^>]*>([^<]*)<\/title>/i),
+      title: og('og:title') || m(/<title[^<>]{0,300}>([^<]{0,2000})<\/title>/i),
       description: og('og:description') || og('description'),
       image: og('og:image'), site: og('og:site_name'),
     };
@@ -544,12 +545,16 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
   '.webmanifest': 'application/manifest+json', '.png': 'image/png', '.svg': 'image/svg+xml', '.ico': 'image/x-icon' };
 const API = /^\/(health|meta|article|organize|ask|tags|ocr|inbox|new-repo|config|snapshot|gh-token|import-items|usage|vault)(\/|$)/;
 function serveStatic(req, res) {
-  const p = normalize(decodeURIComponent(req.url.split('?')[0])).replace(/^(\.\.[\/\\])+/, '');
+  let path; try { path = decodeURIComponent(req.url.split('?')[0]); } catch { res.writeHead(400); return res.end(); } // "/%zz" used to stop the whole helper
+  const p = normalize(path).replace(/^(\.\.[\/\\])+/, '');
   const file = join(APP_DIR, p === '/' ? 'index.html' : p);
   if (!file.startsWith(APP_DIR) || file.includes(`${'/'}bridge${'/'}`) || !existsSync(file) || !TYPES[extname(file)]) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'content-type': TYPES[extname(file)], 'cache-control': 'no-cache' }); res.end(readFileSync(file));
 }
 
+const OWN = new Set([`localhost:${conf.port}`, `127.0.0.1:${conf.port}`]);
+const fromHere = req => OWN.has(req.headers.host) && !req.headers['x-forwarded-for'] && !req.headers['x-forwarded-host']
+  && (req.headers.origin ? OWN.has(req.headers.origin.replace('http://', '')) : req.headers['sec-fetch-site'] === 'same-origin');
 const allowed = o => o && (conf.origins.includes(o) || /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(o));
 
 // ---- task reminders on this PC: the app's snapshot has the to-dos; a desktop notification when one is due ----
@@ -609,12 +614,12 @@ http.createServer(async (req, res) => {
   if (req.method === 'GET' && !API.test(req.url)) return serveStatic(req, res);
   if (req.url === '/config') { // token only for the app on this computer: served from here, or any http://localhost:* page
     const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.origin || '');
-    if (req.headers['sec-fetch-site'] === 'same-origin' || local) return send(res, 200, { token: conf.token, remote: await remoteUrl() }, local ? req.headers.origin : null);
+    if (fromHere(req)) return send(res, 200, { token: conf.token, remote: await remoteUrl() }, local ? req.headers.origin : null);
     return send(res, 403, { error: 'this computer only' });
   }
   if (req.url === '/gh-token') { // GitHub key from the local `gh` login, for this computer's app only (same rule as /config)
     const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.origin || '');
-    if (!(req.headers['sec-fetch-site'] === 'same-origin' || local)) return send(res, 403, { error: 'this computer only' });
+    if (!fromHere(req)) return send(res, 403, { error: 'this computer only' });
     const run = args => new Promise(ok => execFile('gh', args, { timeout: 8000 }, (e, o) => ok(e ? '' : String(o).trim())));
     const token = await run(['auth', 'token']), login = token ? await run(['api', 'user', '--jq', '.login']) : '';
     return send(res, token ? 200 : 404, token ? { token, login } : { error: 'gh girişi yok: gh auth login' }, local ? req.headers.origin : null);
