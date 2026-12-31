@@ -1,8 +1,8 @@
-const VERSION = 'v151';
+const VERSION = 'v152';
 const CACHE = 'hizli-note-' + VERSION;
-const ASSETS = ['./', './index.html', './style.css', './app.js', './boardpic.js', './datedial.js', './zoomclusters.js', './boardlite.js', './vendor/rough.js', './export.js', './query.js', './when.js', './dedup.js', './migrate.js', './ed.js', './priv.js', './sem.js', './db.js', './manifest.webmanifest',
+const ASSETS = ['./', './index.html', './style.css', './app.js', './health.js', './week.js', './boardpic.js', './datedial.js', './zoomclusters.js', './boardlite.js', './vendor/rough.js', './export.js', './query.js', './when.js', './dedup.js', './migrate.js', './ed.js', './priv.js', './sem.js', './db.js', './manifest.webmanifest',
   './vendor/jszip.min.js', './icons/icon-192.png', './icons/icon-512.png', './icons/icon.svg', './icons/sc-note.png', './icons/sc-todo.png', './icons/sc-lock.png', './icons/sc-find.png'];
-importScripts('./db.js', './when.js');
+importScripts('./db.js', './when.js', './health.js');
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
@@ -64,7 +64,20 @@ async function morning() {
   await DB.put('kv', { ...m, last: b.day }, 'morning');
   await self.registration.showNotification('Günaydın · Nts', { body: b.body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'nts-morning', data: { view: 'morning' } });
 }
-self.addEventListener('periodicsync', e => { if (e.tag === 'nts-morning') e.waitUntil(morning().catch(() => { })); });
+// 188: once a day with Nts closed: does the server answer, and is there a fresh backup? Only a problem makes a notification (one a day).
+// The PC checks too (supabase-keepalive.timer), but it can be off for days; the phone asks for itself.
+async function health() {
+  if (self.Notification && Notification.permission !== 'granted') return;
+  const p = n => String(n).padStart(2, '0'), d = new Date(), t = d.getTime(), day = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+  const h = (await DB.get('kv', 'health')) || {}; if (h.sent === day) return;
+  const signed = !!(await DB.get('kv', 'sb-session')), link = await DB.get('items', 'ghlink'), gh = !!(link && !link.deleted && link.token && link.repos?.length);
+  const cloud = signed ? await NtsHealth.cloud() : 'up'; if (cloud === 'offline') return;
+  let since = (await DB.get('kv', 'sync-down')) || 0; if (cloud === 'down' && !since) await DB.put('kv', since = t, 'sync-down'); // the page counts the days from here
+  const list = NtsHealth.problems({ cloud, downSince: since, backup: gh ? await NtsHealth.backup(link) : undefined, linkedAt: gh ? link.createdAt || link.ts : 0 }, t); if (!list.length) return;
+  await DB.put('kv', { ...h, sent: day }, 'health');
+  await self.registration.showNotification('Nts · ' + list[0].t, { body: list.length > 1 ? list.map(x => x.t).join('\n') : list[0].d, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', tag: 'nts-health', data: { view: 'status' } });
+}
+self.addEventListener('periodicsync', e => { const f = { 'nts-morning': morning, 'nts-health': health }[e.tag]; if (f) e.waitUntil(f().catch(() => { })); });
 // a reminder tapped on the phone opens the app on the to-dos (the morning brief opens its card)
 // 107e: "1 saat ertele" / "Yarın" on a reminder: the open app does it (and syncs); with the app closed the new time is written here
 // and the app sends it on to the other devices when it opens next (kv 'snoozed')

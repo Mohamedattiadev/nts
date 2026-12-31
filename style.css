@@ -2832,3 +2832,23 @@ dialog.clean .d-body { gap: 12px; }
 .day-band.topic::before { display: none; } /* 119-5: islands, no day lines */
 .board-lite { position: absolute; left: 0; top: 0; pointer-events: none; } /* 168: far-out board painted as one picture */
 .t-filt { color: var(--accent); border-color: var(--accent); margin-bottom: 8px; }
+/* 187: Settings → Durum: one row, the parts open below it */
+.st-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: var(--muted); }
+[data-lv="ok"] > .st-dot, .st-box[data-lv="ok"] > summary .st-dot { background: var(--ok); }
+[data-lv="warn"] > .st-dot, .st-box[data-lv="warn"] > summary .st-dot { background: var(--hit); }
+[data-lv="err"] > .st-dot, .st-box[data-lv="err"] > summary .st-dot { background: var(--danger); }
+.st-box > summary { list-style: none; cursor: pointer; } .st-box > summary::-webkit-details-marker { display: none; }
+.st-box > summary .st-dot { margin: 0 4px; } .st-box > summary em { font-style: normal; color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); }
+.st-box > summary > .i { transition: rotate .18s var(--ease); } .st-box[open] > summary > .i { rotate: 90deg; }
+.st-list { list-style: none; margin: 2px 0 4px; padding: 0 10px; }
+.st-list li { display: flex; gap: 12px; padding: 10px 4px; border-top: 1px solid var(--line); }
+.st-list li > .st-dot { margin-top: 6px; } .st-list li > div { flex: 1; min-width: 0; }
+.st-list b { display: block; font-weight: 600; font-size: calc(14px * var(--fs, 1)); } .st-list b span { font-weight: 400; color: var(--text-2); margin-left: 4px; }
+.st-list small { display: block; color: var(--muted); font-size: calc(12.5px * var(--fs, 1)); line-height: 1.45; margin-top: 1px; }
+.st-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+#settingsBtn[data-bad] .badge { background: var(--danger); }
+/* 191: weekly summary (the morning card with topic chips) */
+.week .w-k { margin: 0 6px 4px; color: var(--text-2); font-size: calc(13px * var(--fs, 1)); }
+.week .w-tags { display: flex; flex-wrap: wrap; gap: 6px; padding: 2px 6px 6px; }
+.week .w-tags button { min-height: 30px; padding: 0 10px; border-radius: 9px; background: var(--surface-2); color: var(--text); font-size: calc(13px * var(--fs, 1)); } .week .w-tags small { color: var(--muted); margin-left: 2px; }
+@media (max-width: 699px) { .week .w-tags button { min-height: 44px; } .st-act .btn { min-height: 44px; } }

@@ -75,23 +75,27 @@ async function saveItems(items) {
   return clean;
 }
 
+// shared by the two briefs: which records count (hidden ones never: their titles would show in a notification), their name and kind
+const briefLive = items => items.filter(i => i && !i.deleted && !i.priv && !['draw', 'vault', 'bridge', 'ghlink', 'boards', 'summaries', 'saved'].includes(i.type));
+const briefName = i => String(i.todo?.text || i.title || i.fileName || (i.text || '').trim().split('\n')[0] || i.url || '').trim().slice(0, 80) || 'Kayıt';
+const briefKind = i => i.todo ? 'todo' : i.type === 'file' ? (/^image\//.test(i.mime || '') ? 'photo' : /^audio\//.test(i.mime || '') || /\.(webm|m4a|mp3|ogg|wav)$/i.test(i.fileName || '') ? 'audio' : 'file') : i.type;
+function briefKinds(list) { // "3 link, 2 not", the most common first
+  const KN = { note: 'not', link: 'link', photo: 'resim', file: 'dosya', audio: 'ses', todo: 'görev', chat: 'sohbet' }, n = {};
+  for (const i of list) { const k = briefKind(i); n[k] = (n[k] || 0) + 1; }
+  return Object.entries(n).sort((a, b) => b[1] - a[1]).map(([k, c]) => `${c} ${KN[k] || 'kayıt'}`).join(', ');
+}
 // 95b: the morning brief — what was saved yesterday + today's (and late) tasks. Built the same way by the page and the service worker.
 // names=false (app lock on): only counts, no titles, so a notification on the lock screen shows nothing private.
 function morningBrief(items, t = Date.now(), names = true) {
   const d = new Date(t), p = n => String(n).padStart(2, '0'), tk = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   const today = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), yest = new Date(d.getFullYear(), d.getMonth(), d.getDate() - 1).getTime();
-  const HID = new Set(['draw', 'vault', 'bridge', 'ghlink', 'boards', 'summaries', 'saved']);
-  const live = items.filter(i => i && !i.deleted && !HID.has(i.type));
-  const name = i => String(i.todo?.text || i.title || i.fileName || (i.text || '').trim().split('\n')[0] || i.url || '').trim().slice(0, 80) || 'Kayıt';
-  const kindOf = i => i.todo ? 'todo' : i.type === 'file' ? (/^image\//.test(i.mime || '') ? 'photo' : /^audio\//.test(i.mime || '') || /\.(webm|m4a|mp3|ogg|wav)$/i.test(i.fileName || '') ? 'audio' : 'file') : i.type;
+  const live = briefLive(items), name = briefName, kindOf = briefKind;
   const saved = live.filter(i => i.ts >= yest && i.ts < today).sort((a, b) => b.ts - a.ts);
-  const kinds = {}; saved.forEach(i => { const k = kindOf(i); kinds[k] = (kinds[k] || 0) + 1; });
   const tasks = live.filter(i => i.todo && !i.todo.done && i.todo.due && i.todo.due.slice(0, 10) <= tk).sort((a, b) => a.todo.due < b.todo.due ? -1 : 1);
   if (!saved.length && !tasks.length) return null;
-  const KN = { note: 'not', link: 'link', photo: 'resim', file: 'dosya', audio: 'ses', todo: 'görev', chat: 'sohbet' };
-  const kindTxt = Object.entries(kinds).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${n} ${KN[k] || 'kayıt'}`).join(', ');
+  const kindTxt = briefKinds(saved);
   const late = tasks.filter(i => i.todo.due.slice(0, 10) < tk).length;
-  const head = [saved.length ? `Dün ${saved.length} kayıt${Object.keys(kinds).length > 1 ? ` (${kindTxt})` : ''}` : 'Dün kayıt yok',
+  const head = [saved.length ? `Dün ${saved.length} kayıt${kindTxt.includes(',') ? ` (${kindTxt})` : ''}` : 'Dün kayıt yok',
     tasks.length ? `bugün ${tasks.length} görev${late ? ` (${late} gecikmiş)` : ''}` : 'bugün görev yok'].join(' · ');
   return {
     day: tk, head, kindTxt, late, n: saved.length,
@@ -100,3 +104,29 @@ function morningBrief(items, t = Date.now(), names = true) {
     tasks: names ? tasks.slice(0, 8).map(i => ({ id: i.id, text: name(i), due: i.todo.due, late: i.todo.due.slice(0, 10) < tk })) : [],
   };
 }
+
+// 191: the week in short — what was saved, on which topics, and which tasks are still open. Plain counts, no AI call.
+// Which week: from Sunday 18:00 on the week that is ending, until Tuesday the one that just ended (auto: true = time to show it);
+// on other days (opened by hand) this week so far. Weeks start on Monday.
+function weekSpan(t = Date.now()) {
+  const d = new Date(t), wd = (d.getDay() + 6) % 7, past = wd <= 1 ? 7 : 0, at = k => new Date(d.getFullYear(), d.getMonth(), d.getDate() - wd - past + k).getTime();
+  const a = new Date(at(0)), p = n => String(n).padStart(2, '0');
+  return { from: at(0), to: at(7), prev: at(-7), past: !!past, auto: wd <= 1 || (wd === 6 && d.getHours() >= 18), key: `${a.getFullYear()}-${p(a.getMonth() + 1)}-${p(a.getDate())}` };
+}
+function weekBrief(items, t = Date.now()) {
+  const w = weekSpan(t), live = briefLive(items).filter(i => !i.parent), inW = i => i.ts >= w.from && i.ts < w.to, p = n => String(n).padStart(2, '0');
+  const saved = live.filter(inW).sort((a, b) => b.ts - a.ts), last = new Date(w.to - 1), end = `${last.getFullYear()}-${p(last.getMonth() + 1)}-${p(last.getDate())}`;
+  // still open: written this week, or due by its end; the ones with a date first
+  const open = live.filter(i => i.todo && !i.todo.done && (inW(i) || (i.todo.due && i.todo.due.slice(0, 10) <= end)))
+    .sort((a, b) => (a.todo.due || '9').localeCompare(b.todo.due || '9') || b.ts - a.ts);
+  if (!saved.length && !open.length) return null;
+  const tags = {}; for (const i of saved) for (const g of i.tags || []) tags[g] = (tags[g] || 0) + 1;
+  return {
+    ...w, n: saved.length, before: live.filter(i => i.ts >= w.prev && i.ts < w.from).length, kindTxt: briefKinds(saved),
+    tags: Object.entries(tags).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 4),
+    top: saved.filter(i => i.starred || i.prio === 'high').slice(0, 3).map(i => ({ id: i.id, title: briefName(i) })),
+    done: live.filter(i => i.todo?.done && i.todo.doneAt >= w.from && i.todo.doneAt < w.to).length,
+    openN: open.length, open: open.slice(0, 5).map(i => ({ id: i.id, text: briefName(i), due: i.todo.due || '' })),
+  };
+}
+if (typeof module !== 'undefined' && module.exports) module.exports = { morningBrief, weekBrief, weekSpan }; // tests

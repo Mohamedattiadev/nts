@@ -2958,6 +2958,8 @@ const Cmd = {
       ['theme', dark ? 'sun' : 'moon', dark ? 'Açık temaya geç' : 'Koyu temaya geç', 'theme dark light tema', () => setTheme(dark ? 'light' : 'dark')],
       ['settings', 'settings', 'Ayarlar', 'settings preferences', later(() => openSettings())],
       ['a11y', 'eye', 'Erişilebilirlik', 'accessibility yazı boyutu kontrast font size contrast hareket motion إمكانية الوصول', later(() => openSettings('a11y'))],
+      ['status', 'cloud', 'Durum: bulut, yedek, köprü', 'status health backup sync bridge durum yedek', later(() => Status.show())],
+      ['week', 'cal', 'Haftalık özet', 'weekly summary week hafta özet', later(() => Week.open())],
       ['keys', 'kbd', 'Klavye kısayolları', 'keyboard shortcuts', later(() => Native.keysOpen()), '?'],
       ['sync', 'cloud', 'Şimdi eşitle', 'sync now senkron', () => { Sync.run(); toast('Eşitleniyor…', 1500, 'cloud'); }],
       ['export', 'down', 'Yedeği indir', 'export backup download json', () => exportBackup()],
@@ -6481,7 +6483,7 @@ const AI = {
   async pushAi() { if (!S.bridgeOk && !S.via) return; try { const r = await this.call('/ai-conf', { ai: aiKey() }, 8000); if (r && r.installed === false) toast(`${aiName()} bu bilgisayarda kurulu değil`, 4000, 'cpu'); } catch { } },
   setOk(ok) { const ch = ok !== S.bridgeOk; S.bridgeOk = ok; this.dot(); if (ch) render(); if (ok) { this.kick(); this.pullInbox(); setTimeout(() => Reader.background(), 8000); setTimeout(() => this.ocrBackfill(), 20000); setTimeout(() => Voice.backfill(), 12000); setTimeout(() => Summ.run(), 45000); setTimeout(() => AIF.name(), 25000); this.pullImports(); if (ch) { Snapshot.schedule(); BridgeLink.publish(); RelayConf.publish(); } } },
   dot() {
-    const n = S.items.filter(i => i.pending && !i.deleted).length;
+    const n = S.items.filter(i => i.pending && !i.deleted).length; Status.paint();
     for (const d of document.querySelectorAll('.ai')) { d.classList.toggle('ok', S.bridgeOk && !S.aiBusy); d.classList.toggle('busy', S.aiBusy);
       if (d.id === 'settingsBtn') d.title = `Ayarlar · ${S.bridgeOk ? `${aiName()} bağlı${n ? `, ${n} kayıt sırada` : ''}` : `${aiName()} köprüsü kapalı`}${Cloud.on() ? ' · senkron açık' : ''}`; }
   },
@@ -6927,7 +6929,7 @@ const Snapshot = {
   schedule() { if (!S.bridgeOk || Lock.conf) return; clearTimeout(this.t); this.t = setTimeout(() => this.send(), 8000); }, // never with the app lock on
   async send() {
     if (!S.bridgeOk || Lock.conf) return;
-    const items = alive().map(i => ({ id: i.id, type: groupOf(i), date: new Date(i.ts).toISOString(), title: titleOf(i), text: (i.text || '').slice(0, 2000) || undefined,
+    const items = alive().filter(i => !i.priv).map(i => ({ id: i.id, type: groupOf(i), date: new Date(i.ts).toISOString(), title: titleOf(i), text: (i.text || '').slice(0, 2000) || undefined,
       url: i.url, file: i.fileName, sha: i.sha, summary: i.summary, tags: i.tags?.length ? i.tags : undefined, project: i.project, lists: i.lists?.length ? i.lists : undefined,
       todo: i.todo ? { text: i.todo.text, due: i.todo.due, done: !!i.todo.done } : undefined, starred: i.starred || undefined,
       highlights: i.highlights?.length ? i.highlights.map(h => h.text) : undefined }));
@@ -6984,7 +6986,7 @@ const LinkMeta = {
 // Plain fetch, no SDK: PKCE sign-in, REST for items (table nts_items), Storage for files (bucket nts-files).
 // Row Level Security: each account only reads/writes its own rows (supabase/schema.sql).
 // With the app lock on, items and files are encrypted here before they leave the device.
-const SB = { url: 'https://tsnlhzuhbteqgjvxobbx.supabase.co', key: 'sb_publishable_YCxHNSqoyvr40NvFyK2hpQ_VtkaLOwU' };
+// SB (server address + public key) lives in health.js: the service worker needs it too (188)
 const b64url = u8 => b64enc(u8).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 const Cloud = {
   s: null,
@@ -7289,6 +7291,7 @@ const Sync = {
       b.querySelector('.sy-n').textContent = (v.k === 'off' || v.k === 'wait') && this.st.n ? (this.st.n > 99 ? '99+' : this.st.n) : '';
       b.title = b.ariaLabel = `Senkron: ${v.t}`; } }
     const p = $('#syncPop'); if (p && !p.hidden) this.pop(true);
+    Status.paint(); // 187
   },
   pop(redraw) { // tap the cloud: what is happening, in one sentence, + Şimdi eşitle
     let p = $('#syncPop'); const b = $('#syncBtn'), v = this.view();
@@ -8012,6 +8015,7 @@ function openSettings(page = 'main') {
   const lockBtn = locked ? '' : `<button class="btn secondary" data-do="lockform">${ic('lock', 'sm')}Şifre koy</button>`;
   const cur = document.documentElement.dataset.accent || 'orange', dark = document.documentElement.dataset.theme === 'dark';
   const main = `${head(`${ic('settings', 'sm')}Ayarlar`)}
+    <div class="set-sec"><h4>Durum</h4>${Status.html()}</div>
     <div class="set-sec"><h4>Hesap</h4>
       ${Cloud.on() ? `<div class="set-row static">${ic('cloud')}<span>${esc(Cloud.email())}<small id="syncMsg">${esc(S.syncMsg || 'Telefon ve bilgisayar aynı kayıtları görür')}</small><small class="acct-cnt">Bu tarayıcıda ${alive().length} kayıt · bulutta <b id="cloudCnt">…</b> · ${esc(location.host)}</small></span></div>
         <div class="acct-btns"><button class="btn secondary" data-do="sync">${ic('cloud', 'sm')}Şimdi senkronla</button>${lockBtn}<button class="btn danger" data-do="signout">Çıkış yap</button></div>`
@@ -8042,6 +8046,8 @@ function openSettings(page = 'main') {
     </div>
     <div class="set-sec">
       <div class="set-line morn-line"><span>Sabah özeti<small>Dünkü kayıtlar + bugünün görevleri, günde bir kez</small></span><div class="seg sm"><button data-morn="off" class="${Morning.at() ? '' : 'on'}" aria-pressed="${!Morning.at()}">Kapalı</button><label class="m-at${Morning.at() ? ' on' : ''}"><input type="time" id="mornAt" aria-label="Sabah özeti saati" value="${esc(Morning.at() || '08:00')}"></label></div></div>
+      <div class="set-line morn-line"><span>Haftalık özet<small>Pazar 18:00'den sonra: ne kaydettin, hangi görev açık kaldı</small></span><div class="seg sm"><button data-week="off" class="${Week.on() ? '' : 'on'}" aria-pressed="${!Week.on()}">Kapalı</button><button data-week="on" class="${Week.on() ? 'on' : ''}" aria-pressed="${Week.on()}">Açık</button></div></div>
+      <button class="set-row" data-do="week">${ic('cal')}<span>Haftalık özeti şimdi göster</span>${ic('chev', 'sm')}</button>
       <button class="set-row" data-do="morning">${ic('sun')}<span>Sabah özetini şimdi göster<small>${Morning.at() ? `Her gün ${esc(Morning.at())}'den sonra ilk açılışta${onPhone() ? '; yüklü uygulamada kapalıyken bildirim' : '; bilgisayarda köprü bildirir'}` : 'Kapalı'}</small></span>${ic('chev', 'sm')}</button>
       <button class="set-row" data-do="cmdk">${ic('search')}<span>Komut paleti<small>Her şey tek yerden: görünüm, pano, etiket, kayıt${onPhone() ? '' : ' · <kbd>Ctrl</kbd> <kbd>K</kbd>'}</small></span>${ic('chev', 'sm')}</button>
       <button class="set-row d-only" data-do="keys">${ic('kbd')}<span>Klavye kısayolları<small>Her yerde <kbd>?</kbd> tuşu da açar</small></span>${ic('chev', 'sm')}</button>
@@ -8106,6 +8112,7 @@ function openSettings(page = 'main') {
     const at = e.target.closest('[data-a11y]'); if (at && !at.disabled) { const k = at.dataset.a11y; A11y.set({ [k]: !A11y.get()[k] }); fitHud(); return openSettings('a11y'); }
     const lk = e.target.closest('[data-look]'); if (lk) { Glass.set(lk.dataset.look === '1'); return openSettings(); }
     if (e.target.closest('[data-morn="off"]')) { Morning.set('').then(openSettings); return; } // 95b
+    const wk = e.target.closest('[data-week]'); if (wk) { S.settings.noWeek = wk.dataset.week === 'off'; DB.put('kv', S.settings, 'settings').then(() => openSettings()); return; } // 191
     const mc = e.target.closest('[data-mycur]'); if (mc) { S.settings.myCursor = mc.dataset.mycur === '1'; DB.put('kv', S.settings, 'settings').then(() => { AICur.mine(); openSettings(); }); return; }
     const tc = e.target.closest('[data-tokcap]'); if (tc) { try { await AI.call('/usage-conf', { cap: +tc.dataset.tokcap }, 8000); AI._limitTill = 0; AI._limitSaid = false; AI.kick(); } catch { toast(claudeOff(), 3000, 'cpu'); } return openSettings(); } // 148
     const fs = e.target.closest('[data-fstyle]'); if (fs) { Folders.set(c => c.style = fs.dataset.fstyle).then(openSettings); return; }
@@ -8122,6 +8129,7 @@ function openSettings(page = 'main') {
     else if (d === 'aipick') { m.close(); setTimeout(() => AiPick.open(() => openSettings()), 250); }
     else if (d === 'tour') { m.close(); setTimeout(() => Tour.start(), 250); }
     else if (d === 'cmdk') { m.close(); setTimeout(() => Cmd.open(), 250); }
+    else if (d === 'week') { m.close(); setTimeout(() => Week.open(), 250); }
     else if (d === 'morning') { m.close(); Remind.ask(); setTimeout(() => Morning.open(), 250); }
     else if (d === 'keys') { m.close(); setTimeout(() => Native.keysOpen(), 250); }
     else if (d === 'back') openSettings(page === 'mig' || page === 'obsidian' ? 'move' : 'main');
@@ -8130,7 +8138,7 @@ function openSettings(page = 'main') {
     else if (d === 'ghbackup' || d === 'ghrestore') {
       const bk = d === 'ghbackup'; toast(bk ? 'GitHub\'a yedekleniyor…' : 'Yedek getiriliyor…', 60000);
       try { if (bk) toast(await Backup.run(true) ? `Yedeklendi: ${Backup.st.n} kayıt` : 'Şu an yedeklenemedi, birazdan yeniden dene', 3000, 'check'); else { const r = await Backup.restore(); toast(r.n ? `${r.n} kayıt geri geldi` : 'Eksik kayıt yok, her şey burada', 3000, 'check'); } }
-      catch (e) { toast('Olmadı: ' + e.message, 5000); } openSettings('move');
+      catch (e) { toast('Olmadı: ' + e.message, 5000); } openSettings(page === 'main' ? 'main' : 'move');
     }
     else if (d === 'export') { m.close(); exportBackup(); }
     else if (d === 'wipe') { m.close(); setTimeout(() => Wipe.open(), 250); }
@@ -8146,7 +8154,7 @@ function openSettings(page = 'main') {
     else if (d === 'test') {
       await saveSettings(); const msg = $('#bridgeMsg'); if (msg) msg.textContent = 'Bağlanıyor…';
       const ok = await AI.health();
-      if (ok) $('#claudeBox').innerHTML = claudeBlock(); else if ($('#bridgeMsg')) $('#bridgeMsg').textContent = onPhone() ? 'Ulaşılamadı. Bilgisayar açık ve köprü çalışıyor mu? İki cihazda aynı Google hesabı olmalı.' : 'Hâlâ kapalı. Komutu çalıştırdın mı?';
+      if (ok) $('#claudeBox').innerHTML = claudeBlock(); else if (e.target.closest('#stBox')) toast(claudeOff(), 4000, 'cpu'); else if ($('#bridgeMsg')) $('#bridgeMsg').textContent = onPhone() ? 'Ulaşılamadı. Bilgisayar açık ve köprü çalışıyor mu? İki cihazda aynı Google hesabı olmalı.' : 'Hâlâ kapalı. Komutu çalıştırdın mı?';
     }
     else if (d === 'sync') { await saveSettings(); Sync.run(); }
     else if (d === 'sem') { Sem.on() && Sem.st !== 'err' ? Sem.disable() : Sem.enable(); openSettings(); }
@@ -8332,7 +8340,7 @@ function wire() {
   ViewHide.init();
   Underlap.init();
   try { S.sortPrio = !!localStorage.getItem('hn-sortprio'); } catch { }
-  Ctx.init(); OnBoard.init(); Sel.init(); Rel.init(); Peek.init(); Read.init(); Remind.init(); Morning.init();
+  Ctx.init(); OnBoard.init(); Sel.init(); Rel.init(); Peek.init(); Read.init(); Remind.init(); Morning.init(); Week.init(); Status.init();
   Todo.init();
   Pop.init();
   for (const id of ['#list', '#gallery', '#topics', '#empty']) $(id).addEventListener('click', e => {
@@ -8453,11 +8461,12 @@ const Boot = {
   // back from Google: draw first, then trade the ?code for a session (never a blank screen while it waits)
   Cloud.finish().then(() => { if (Cloud.on()) { render(); Sync.run(); Live.start(); BridgeLink.publish(); } });
   BridgeLink.adopt();
-  navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.snooze) Remind.snooze(e.data.snooze.id, e.data.snooze.kind); else if (e.data?.read) Read.queue(); else if (e.data?.view === 'morning') Morning.open(); else if (e.data?.view) setView(e.data.view); });
+  navigator.serviceWorker?.addEventListener('message', e => { if (e.data?.snooze) Remind.snooze(e.data.snooze.id, e.data.snooze.kind); else if (e.data?.read) Read.queue(); else if (e.data?.view === 'morning') Morning.open(); else if (e.data?.view === 'status') Status.show(); else if (e.data?.view) setView(e.data.view); });
   { // home-screen shortcuts (long-press the icon): new note, to-dos, vault
     const q = new URLSearchParams(location.search), v = q.get('view'), d = q.get('do');
     if (v === 'todo') setView('todo');
     if (d === 'read') setTimeout(() => Read.queue(), 400); // 95c: tapped the "okuma listesi" notification
+    if (v === 'status') setTimeout(() => Status.show(), 400); // 188: the "dikkat" notification tapped with the app closed
     if (v === 'morning') setTimeout(() => Morning.open(), 400); // 95b: the morning notification tapped with the app closed
     const qt = (q.get('text') || '').trim().slice(0, 20000), qu = (q.get('url') || '').trim(); // 96: Android "Nts'e kaydet" (selected text) and links
     if (d === 'new' && (qt || qu)) addFromInput({ text: qt, url: qu, source: 'share' }).then(r => { if (r && r !== 'dup' && r.length) { toast('Kaydedildi', 3000, 'check', { label: 'Aç', fn: () => openItem(r[0].id) }); } });

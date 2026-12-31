@@ -1,7 +1,7 @@
 // 105: "teknolojiden anlamayan biri ilk denemede bulmalı" — 3 personas × 5 everyday search sentences (tr / en / ar) on a seeded set
 // of ~20 items; each must bring its item into the first 3 of Ara. Also 105h: the same with the network cut (service worker cache).
 // run: NTS_URL=http://127.0.0.1:8792/ node tools/test/persona.mjs   (OFFLINE=0 skips the offline round)
-import { chromium } from '/home/ati/Attia-Pro/Projects/Fluent365/node_modules/.pnpm/playwright@1.63.0/node_modules/playwright/index.mjs';
+import { chromium } from './pw.mjs';
 const URL0 = process.env.NTS_URL || 'http://127.0.0.1:8790/', d = 864e5;
 const items = t => {
   const lm = new Date(t); lm.setDate(15); lm.setMonth(lm.getMonth() - 1); // the middle of last month

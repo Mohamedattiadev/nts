@@ -1,7 +1,7 @@
 // 171: the server disappears for days, then comes back; and the daily GitHub backup. Fake Supabase + fake GitHub, no real data.
-// Run: python3 -m http.server 8790 --bind 127.0.0.1 &  then  node tools/test/outage.e2e.mjs   (SHOTS=dir saves pictures)
+// Run: python3 -m http.server 8790 --bind 127.0.0.1 &  then  node tools/test/outage.e2e.mjs [d|m]   (d = desktop, m = phone, no word = both; SHOTS=dir saves pictures)
 import assert from 'node:assert/strict';
-const { chromium } = await import(process.env.PLAYWRIGHT || '/home/ati/Attia-Pro/Projects/Fluent365/node_modules/.pnpm/playwright@1.63.0/node_modules/playwright/index.mjs');
+import { launch } from './pw.mjs';
 const URL_ = process.env.NTS_URL || 'http://127.0.0.1:8790/', SHOTS = process.env.SHOTS;
 const rows = new Map(); let mode = 'up', seq = 0; const errs = [];
 const git = { obj: new Map(), refs: new Map(), n: 0, down: false };
@@ -31,9 +31,9 @@ async function fake(ctx) {
     if (m === 'DELETE') { git.refs.delete(p.replace('refs/', '')); return r.fulfill({ status: 204, body: '' }); }
     return r.fulfill({ status: 404, json: {} });
   });
-  await ctx.routeWebSocket(/realtime/, () => { }); await ctx.route(/:8787\//, r => r.abort());
+  await ctx.routeWebSocket(/realtime/, () => { }); await ctx.route(/:8787\/|fonts\.g/, r => r.abort());
 }
-const b = await chromium.launch();
+const b = await launch();
 const mk = async (mobile, theme) => {
   const c = await b.newContext(mobile ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1366, height: 768 } });
   await fake(c); await c.addInitScript(t => { localStorage.setItem('hn-tour', '1'); localStorage.setItem('hn-ai', '1'); localStorage.setItem('hn-theme', t); localStorage.setItem('hn-view', 'list'); }, theme);
@@ -43,30 +43,31 @@ const mk = async (mobile, theme) => {
 const signIn = p => p.evaluate(async () => { const id = '00000000-0000-0000-0000-0000000000aa'; await Cloud.keep({ access_token: 'x', refresh_token: 'y', expires_in: 36e6, user: { id, email: 't@example.com' } }); await DB.put('kv', id, 'sb-uid'); await Cloud.run(); });
 const note = (id, text, days = 0) => ({ id, type: 'note', text, title: text, ts: Date.now() - days * 864e5, createdAt: Date.now(), tags: [] });
 const link = { id: 'ghlink', type: 'ghlink', token: 'SECRET-TOKEN', login: 't', repos: ['t/nts-files-1'], ts: 1, tags: [] };
+const settle = p => p.evaluate(async () => { await Cloud.run(); do await new Promise(r => setTimeout(r, 60)); while (Cloud.busy); }); // run() returns at once when a sync is already going: wait for that one too
 const shot = (p, n) => SHOTS && p.screenshot({ path: `${SHOTS}/${n}.png` });
 for (const [mobile, theme] of [[false, 'light'], [false, 'dark'], [true, 'light'], [true, 'dark']]) {
-  const tag = (mobile ? 'm-' : 'd-') + theme; rows.clear(); git.obj.clear(); git.refs.clear(); mode = 'up';
+  const tag = (mobile ? 'm-' : 'd-') + theme; if (process.argv[2] && process.argv[2] !== tag[0]) continue; rows.clear(); git.obj.clear(); git.refs.clear(); mode = 'up';
   const p = await mk(mobile, theme); await signIn(p);
-  await p.evaluate(l => upsert(l), [link, ...Array.from({ length: 6 }, (_, k) => note('old' + k, 'Eski not ' + k, 40 + k * 9)), note('a', 'Bugünkü not')]); await p.evaluate(() => Cloud.run());
+  await p.evaluate(l => upsert(l), [link, ...Array.from({ length: 6 }, (_, k) => note('old' + k, 'Eski not ' + k, 40 + k * 9)), note('a', 'Bugünkü not')]); await settle(p);
   assert.equal(rows.size, 8);
   // look back: three old ones, the same after a redraw, opens on tap
   const lb = () => p.evaluate(() => [...document.querySelectorAll('.lb-i')].map(x => x.dataset.lb));
   const l1 = await lb(); assert.equal(l1.length, 3); await p.evaluate(() => render(true)); assert.deepEqual(await lb(), l1); await shot(p, 'lookback-' + tag);
   // the server is gone: edits stay here, survive a restart, nothing is lost
   for (const down of ['gone', '540']) {
-    mode = down; await p.evaluate(async d => { await upsert([{ ...byId('a'), text: 'kesintide ' + d }, { id: 'n' + d, type: 'note', text: 'yeni ' + d, ts: Date.now(), createdAt: Date.now(), tags: [] }]); await Cloud.run(); }, down);
+    mode = down; await p.evaluate(async d => { await upsert([{ ...byId('a'), text: 'kesintide ' + d }, { id: 'n' + d, type: 'note', text: 'yeni ' + d, ts: Date.now(), createdAt: Date.now(), tags: [] }]); }, down); await settle(p);
     const v = await p.evaluate(() => Sync.view()); assert.equal(v.k, 'err'); assert.match(v.d, /ulaşılamıyor/); assert.ok(!v.bk);
   }
   await p.evaluate(() => DB.put('kv', Date.now() - 3.2 * 864e5, 'sync-down'));
   await p.reload(); await p.waitForFunction(() => S.loaded && Sync.st.phase === 'err');
   await p.waitForFunction(() => Sync.st.n === 3); const v = await p.evaluate(() => Sync.view()); assert.match(v.d, /3 gündür/); assert.ok(v.bk);
-  await p.click('#syncBtn'); assert.ok(await p.isVisible('[data-sy=bk]')); await p.waitForTimeout(250); await shot(p, 'outage-' + tag); await p.keyboard.press('Escape');
+  await p.click('#syncBtn'); await p.waitForSelector('[data-sy=bk]'); await p.waitForTimeout(250); await shot(p, 'outage-' + tag); await p.keyboard.press('Escape');
   // the backup works while Supabase is down
   assert.equal(await p.evaluate(() => Backup.run()), true); assert.equal(await p.evaluate(() => Backup.run()), false, 'once a day');
   const raw = [...git.obj.values()].filter(Buffer.isBuffer); assert.ok(!(await p.evaluate(async a => (await Promise.all(a.map(x => Backup.gunzip(Uint8Array.from(x)).catch(() => '')))).join(''), raw.map(x => [...x]))).includes('SECRET-TOKEN'), 'no token in the backup');
   await p.evaluate(() => openSettings('move')); await p.waitForTimeout(400); await p.evaluate(() => document.querySelector('[data-do=ghrestore]').scrollIntoView({ block: 'center' })); await shot(p, 'backup-' + tag);
   // back: everything waiting goes up, the message clears
-  mode = 'up'; await p.evaluate(() => Cloud.run()); await p.waitForFunction(() => Sync.view().k === 'ok');
+  mode = 'up'; await settle(p); await p.waitForFunction(() => Sync.view().k === 'ok');
   assert.equal(rows.get('a').data.text, 'kesintide 540'); assert.ok(rows.has('ngone') && rows.has('n540')); assert.equal(await p.evaluate(() => DB.get('kv', 'sync-down')), undefined);
   // a new device with few records does not replace the full copy, and restore brings everything back
   if (tag === 'd-light') {
