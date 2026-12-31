@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="tr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nts · İlk 30 saniye (172)</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+/* 172: the choice page. Tokens, buttons and the switch come from the app's own style.css; the samples are live pages in frames. */
+body { padding: 0 16px 110px; } body::after { display: none; }
+.wrap { max-width: 1120px; margin: 0 auto; }
+header.pg { display: flex; align-items: center; gap: 12px; padding: 18px 0 4px; } header.pg h1 { font-size: 21px; margin: 0; flex: 1; letter-spacing: -.01em; }
+.lead { max-width: 720px; color: var(--text-2); margin: 6px 0 0; }
+section { padding-top: 44px; } section > h2 { font-size: 18px; margin: 0 0 4px; letter-spacing: -.01em; } section > p { margin: 0; color: var(--text-2); max-width: 720px; }
+.row3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 36px 24px; margin-top: 22px; align-items: start; }
+.ex h3 { font-size: 15.5px; margin: 0 0 2px; } .ex .how { margin: 0 0 10px; color: var(--text-2); font-size: 13.5px; min-height: 3em; } .ex .cost { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+.stage { border: 1px solid var(--line-2); border-radius: 26px; overflow: hidden; background: var(--bg); height: 660px; box-shadow: var(--shadow); } .stage iframe { display: block; width: 100%; height: 100%; border: 0; }
+body.desk .row3 { grid-template-columns: 1fr; } body.desk .ex .how { min-height: 0; } body.desk .stage { border-radius: 14px; height: 620px; }
+.ctl { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .ctl .btn { min-height: 40px; font-size: 13px; padding: 0 12px; height: auto; }
+.pick { display: grid; gap: 8px; margin-top: 12px; } .yn { display: flex; gap: 8px; } .yn button { flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--surface); font-weight: 600; }
+.yn .yes[aria-pressed="true"] { background: var(--ok); border-color: var(--ok); color: #fff; } .yn .no[aria-pressed="true"] { background: var(--danger); border-color: var(--danger); color: #fff; }
+.pick textarea { width: 100%; min-height: 44px; border-radius: 10px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text); padding: 11px 12px; font: inherit; resize: vertical; }
+.foot { position: fixed; left: 0; right: 0; bottom: 0; z-index: 9; display: flex; gap: 10px; justify-content: center; align-items: center; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); } .foot .btn { min-height: 44px; } #cnt { color: var(--text-2); font-size: 13.5px; }
+table { border-collapse: collapse; margin-top: 14px; font-size: 14px; } td, th { text-align: left; padding: 8px 18px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; } th { color: var(--text-2); font-weight: 550; }
+.tw { overflow-x: auto; }
+@media (max-width: 699px) { .seg button { height: 38px; } header.pg { flex-wrap: wrap; } header.pg h1 { flex-basis: 100%; } #cnt { display: none; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="pg"><h1>Nts · İlk 30 saniye ve sade ekran</h1>
+    <div class="seg" id="size"><button data-s="phone" class="on" aria-pressed="true">Telefon</button><button data-s="desk" aria-pressed="false">Bilgisayar</button></div>
+    <div class="seg" id="theme"><button data-t="light" class="on" aria-pressed="true">Açık</button><button data-t="dark" aria-pressed="false">Koyu</button></div></header>
+  <p class="lead">Örneklerin içi canlı: yaz, gönder, sor. Tarih anlama ve görünüm uygulamanın kendisi; yapay zekâ cevapları burada taklit. Uygulamaya dokunulmadı, seçtiğin yapılacak.</p>
+  <div class="tw"><table><tr><th></th><th>Bugün</th><th>Bu örneklerde</th></tr>
+    <tr><td>İlk cevaba kadar</td><td>Yapay zekâ penceresi, 6 adımlık tur, köprü kurulumu</td><td>Bir şey at, bir kez dokun</td></tr>
+    <tr><td>İlk ekrandaki düğme</td><td>4 görünüm, 9 süzgeç, 3 mod</td><td>Tek kutu</td></tr></table></div>
+
+  <section><h2>1. İlk açılış</h2><p>Üçü de aynı yere varır: kaydettin, düzenlendi, sordun, buldun. Başlangıcı farklı.</p>
+    <div class="row3">
+      <div class="ex" data-id="ilk-A"><h3>A · Tek kutu</h3><p class="how">Boş ekranda yalnız kutu. İlk kayıttan sonra kutu aşağı iner, "Şimdi sor" çıkar, sekmeler belirir.</p><div class="stage"><iframe data-v="A" title="A: Tek kutu"></iframe></div><p class="cost">En az iş. Bugünkü ekrana en yakın.</p></div>
+      <div class="ex" data-id="ilk-B"><h3>B · Sohbet</h3><p class="how">WhatsApp'ta kendine yazmanın aynısı: sen atarsın, Nts düzenlenmiş kartla cevap verir.</p><div class="stage"><iframe data-v="B" title="B: Sohbet"></iframe></div><p class="cost">En tanıdık his. Yeni bir ekran demek, işi A'dan fazla.</p></div>
+      <div class="ex" data-id="ilk-C"><h3>C · WhatsApp'tan getir</h3><p class="how">Boş başlamak yerine yılların sohbeti gelir, ilk soru kendi geçmişine sorulur. "Boş başla" A'ya gider.</p><div class="stage"><iframe data-v="C" title="C: WhatsApp'tan getir"></iframe></div><p class="cost">En güçlü ilk an, ama dosya getirmek ister. A'nın üstüne eklenebilir.</p></div>
+    </div></section>
+
+  <section><h2>2. Tek kutu: kaydet mi, ara mı, sor mu?</h2><p>Not / Ara / Sor düğmesi kalkar, yazıdan anlaşılır. Fark, yanlış anlarsa ne zaman düzelttiğin.</p>
+    <div class="row3">
+      <div class="ex" data-id="kutu-1"><h3>1 · Önce gösterir</h3><p class="how">Yazarken düğmede "Kaydet", "Sor" ya da "Bul" yazar. Yanlışsa göndermeden dokunup değiştirirsin.</p><div class="stage"><iframe data-v="K1" title="Önce gösterir"></iframe></div><div class="ctl"></div></div>
+      <div class="ex" data-id="kutu-2"><h3>2 · Sonra düzeltirsin</h3><p class="how">Kutu hep sade. Gönderince yapar, altta "Kaydet olsun" ya da "Sor olsun" ile tek dokunuşta döner.</p><div class="stage"><iframe data-v="K2" title="Sonra düzeltirsin"></iframe></div><div class="ctl"></div></div>
+    </div></section>
+
+  <section><h2>3. Sade ekran: Akış, Sor, Pano</h2><p>Yeni kullanıcı yalnız bunları görür, gerisi ihtiyaç olunca açılır (aşağıdaki düğmelerle dene). Senin ekranın değişmez. Fark telefonda, sekmelerin yeri.</p>
+    <div class="row3">
+      <div class="ex" data-id="sade-1"><h3>1 · Sekmeler üstte</h3><p class="how">Bugünkü yerinde. Kutunun altı boş kalır, liste daha uzun görünür.</p><div class="stage"><iframe data-v="N1" title="Sekmeler üstte"></iframe></div><div class="ctl" data-grow></div></div>
+      <div class="ex" data-id="sade-2"><h3>2 · Sekmeler altta</h3><p class="how">Başparmağın yettiği yerde, adları hep yazılı. Alttan bir şerit yer kaplar. Bilgisayarda yine üstte.</p><div class="stage"><iframe data-v="N2" title="Sekmeler altta"></iframe></div><div class="ctl" data-grow></div></div>
+    </div></section>
+</div>
+<div class="foot"><span id="cnt"></span><button class="btn secondary" id="cp">Kopyala</button><button class="btn primary" id="dl">Seçimlerimi indir</button></div>
+<script>
+const $ = s => document.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)]; let theme = 'light';
+const src = f => `ilk-acilis/frame.html?v=${f.dataset.v}&theme=${theme}`, load = f => { f.src = src(f); };
+const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { io.unobserve(e.target); load(e.target); } }), { rootMargin: '300px' }); $$('iframe').forEach(f => io.observe(f));
+const press = (box, b) => $$('button', box).forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
+$('#size').onclick = e => { const b = e.target.closest('button'); if (!b) return; press($('#size'), b); document.body.classList.toggle('desk', b.dataset.s === 'desk'); };
+$('#theme').onclick = e => { const b = e.target.closest('button'); if (!b) return; press($('#theme'), b); theme = document.documentElement.dataset.theme = b.dataset.t; $$('iframe').forEach(f => f.contentWindow?.postMessage({ theme }, '*')); };
+const btn = (l, fn) => { const b = document.createElement('button'); b.className = 'btn secondary'; b.textContent = l; b.onclick = fn; return b; };
+$$('.ex').forEach(ex => { const f = $$('iframe', ex)[0]; let c = $$('.ctl', ex)[0]; if (!c) { c = document.createElement('div'); c.className = 'ctl'; $$('.stage', ex)[0].after(c); }
+  const post = m => f.contentWindow.postMessage(m, '*');
+  if ('grow' in c.dataset) c.append(btn('İlk fotoğraf gelince', () => post({ grow: 'gal' })), btn('İlk görev olunca', () => post({ grow: 'todo' })));
+  if (/^K/.test(f.dataset.v)) for (const t of ['yem siparişi ne zaman gelir?', 'çorba', "cuma 3'te toplantı"]) c.append(btn(t, () => post({ type: t })));
+  c.append(btn('Baştan', () => load(f))); });
+// ✓ / ✗ + note, kept in this browser
+const K = 'nts-172-picks'; let picks; try { picks = JSON.parse(localStorage.getItem(K)) || {}; } catch { picks = {}; }
+const save = () => { try { localStorage.setItem(K, JSON.stringify(picks)); } catch { } $('#cnt').textContent = `${Object.values(picks).filter(p => p.v).length} / ${$$('.ex').length} seçim`; };
+$$('.ex').forEach(ex => { const id = ex.dataset.id, p = picks[id] ||= { v: '', note: '' }, box = document.createElement('div'); box.className = 'pick';
+  box.innerHTML = `<div class="yn" role="group" aria-label="Karar: ${id}"><button class="yes">✓ Olur</button><button class="no">✗ Olmaz</button></div><textarea rows="1" placeholder="Not (isteğe bağlı)" aria-label="Not: ${id}"></textarea>`; ex.append(box);
+  const y = $$('.yes', box)[0], n = $$('.no', box)[0], ta = $$('textarea', box)[0], paint = () => { y.setAttribute('aria-pressed', p.v === 'y'); n.setAttribute('aria-pressed', p.v === 'n'); save(); }; ta.value = p.note;
+  y.onclick = () => { p.v = p.v === 'y' ? '' : 'y'; paint(); }; n.onclick = () => { p.v = p.v === 'n' ? '' : 'n'; paint(); }; ta.oninput = () => { p.note = ta.value; save(); }; paint(); });
+const out = () => JSON.stringify({ madde: '172', tarih: new Date().toISOString(), secimler: Object.fromEntries(Object.entries(picks).filter(([, p]) => p.v || p.note)) }, null, 2);
+$('#dl').onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([out()], { type: 'application/json' })); a.download = 'ilk-acilis-choices.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
+$('#cp').onclick = async e => { const b = e.currentTarget; try { await navigator.clipboard.writeText(out()); b.textContent = 'Kopyalandı'; } catch { b.textContent = 'Kopyalanamadı'; } setTimeout(() => b.textContent = 'Kopyala', 1500); };
+</script>
+</body>
+</html>

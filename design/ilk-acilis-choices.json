@@ -1,0 +1,14 @@
+{
+  "madde": "172",
+  "tarih": "2027-01-01",
+  "nasil": "sahip \"önerileni yap\" dedi; seçimler önerilenler",
+  "secimler": {
+    "ilk-A": { "v": "y", "note": "WhatsApp'tan getir ikinci düğme olarak eklenir" },
+    "ilk-B": { "v": "n", "note": "" },
+    "ilk-C": { "v": "", "note": "ayrı başlangıç değil, A'nın ikinci düğmesi" },
+    "kutu-1": { "v": "y", "note": "önce gösterir" },
+    "kutu-2": { "v": "n", "note": "" },
+    "sade-1": { "v": "n", "note": "" },
+    "sade-2": { "v": "y", "note": "telefonda altta, bilgisayarda üstte" }
+  }
+}

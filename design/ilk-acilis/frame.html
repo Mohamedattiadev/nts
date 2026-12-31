@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="tr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nts · ilk açılış örneği</title>
+<link rel="stylesheet" href="../../style.css">
+<style>
+/* only what the app does not have yet; everything else is the app's own style.css */
+body { overflow-x: hidden; } [hidden] { display: none !important; }
+.hud { transition: opacity .3s var(--ease), translate .3s var(--ease); } .hud.off { opacity: 0; pointer-events: none; translate: 0 -8px; }
+.fresh .dock { bottom: auto; top: 44vh; } .fresh::after, body.fresh::after { display: none; }
+.dock { transition: none; }
+.hello { position: fixed; left: 0; right: 0; top: calc(44vh - 24px); transform: translateY(-100%); text-align: center; padding: 0 24px; transition: opacity .25s; }
+.hello h1 { margin: 0 0 6px; font-size: 26px; font-weight: 680; letter-spacing: -.02em; } .hello p { margin: 0 auto; max-width: 380px; color: var(--text-2); font-size: 15px; }
+.tryit { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding-top: 6px; }
+.tryit button, .askit { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; padding: 0 14px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); color: var(--text-2); font-size: 14px; text-align: left; transition: color .15s, border-color .15s; }
+.tryit button:hover { color: var(--text); border-color: var(--line-2); }
+.askit { align-self: center; color: var(--text); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); box-shadow: var(--shadow); animation: pop .3s var(--ease); } .askit .i { color: var(--accent); }
+@keyframes pop { from { opacity: 0; transform: translateY(8px); } }
+.in { animation: pop .28s var(--ease); }
+.meta > * { animation: pop .3s var(--ease) backwards; } .meta > :nth-child(2) { animation-delay: .08s; } .meta > :nth-child(3) { animation-delay: .16s; } .meta > :nth-child(4) { animation-delay: .24s; }
+.answer .big { font-size: 17px; font-weight: 620; letter-spacing: -.01em; margin-bottom: 8px; } .answer .group { margin: 0; box-shadow: none; }
+.answer .item { padding: 10px 12px; }
+.later { text-align: center; color: var(--muted); font-size: 13px; padding: 10px; }
+/* B: chat */
+.chat { max-width: 640px; margin: 0 auto; padding: 72px 16px 190px; display: flex; flex-direction: column; gap: 10px; }
+.bub { max-width: 84%; padding: 10px 14px; border-radius: 18px; animation: pop .28s var(--ease); overflow-wrap: anywhere; } .bub.me { align-self: flex-end; background: var(--accent-soft); border-bottom-right-radius: 6px; }
+.bub.nts { align-self: flex-start; background: var(--surface); border: 1px solid var(--line); border-bottom-left-radius: 6px; } .bub.card { padding: 0; width: 84%; overflow: hidden; } .bub.card .group { border: 0; margin: 0; }
+.bub .askit { margin-top: 8px; box-shadow: none; }
+/* C: bring WhatsApp */
+.start { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; padding: 24px; }
+.start h1 { margin: 0; font-size: 26px; font-weight: 680; letter-spacing: -.02em; max-width: 440px; text-wrap: balance; } .start p { margin: 0 0 12px; max-width: 400px; color: var(--text-2); font-size: 15px; } .start .btn { min-height: 46px; padding: 0 20px; }
+.steps { text-align: left; margin: 0 0 12px; padding: 0; list-style: none; display: grid; gap: 10px; color: var(--text-2); max-width: 360px; } .steps li { display: flex; gap: 10px; } .steps b { flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--surface-2); display: grid; place-items: center; font-size: 12.5px; color: var(--text); }
+.num { font-size: 44px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; } .bar { width: 260px; height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; } .bar i { display: block; height: 100%; width: 0; background: var(--accent); border-radius: 3px; }
+/* 175: what will happen */
+.send .i { width: 16px; height: 16px; }
+.c-hint b { font-weight: 600; color: var(--text); }
+/* 174: bottom bar */
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 26; display: flex; justify-content: center; gap: 4px; padding: 4px 12px calc(6px + env(safe-area-inset-bottom)); background: var(--bg); border-top: 1px solid var(--line); }
+.tabs button { flex: 1; max-width: 130px; min-height: 48px; display: grid; justify-items: center; align-content: center; gap: 2px; border-radius: 12px; font-size: 11.5px; font-weight: 550; color: var(--muted); } .tabs button.on { color: var(--text); } .tabs button.on .i { color: var(--accent); }
+.has-tabs .dock { bottom: 70px; } .has-tabs::after { height: 160px; }
+.newtab { animation: glow 1.6s var(--ease) 2; } @keyframes glow { 40% { background: var(--accent-soft); color: var(--accent); } }
+.pano { position: relative; min-height: 100vh; padding: 76px 16px 160px; background: radial-gradient(var(--line-2) 1px, transparent 1px) 0 0 / 24px 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 26px; align-content: start; } .pano .group { box-shadow: var(--shadow); margin: 0; } .pano .group:nth-child(even) { translate: 0 28px; }
+.gal { max-width: 760px; margin: 0 auto; padding: 76px 16px 160px; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; } .gal i { aspect-ratio: 4/3; border-radius: 14px; background: linear-gradient(#2b4c7e, #f08a5d 60%, #f9d56e); } .gal i:nth-child(2) { background: linear-gradient(#94b8a4, #3d5a40); } .gal i:nth-child(3) { background: linear-gradient(#c9b7e8, #6b5a9a); }
+#say { bottom: calc(var(--dock-full, 60px) + 26px); } .seg button span { display: inline; }
+@media (max-width: 699px) { .seg button { height: 38px; padding: 0 12px; } .dock .c-hint button { min-height: 36px; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="hud hud-l"><span class="bpick"><span class="mark"><svg viewBox="4.5 -4.5 100 100" aria-hidden="true"><path class="mk-b" d="M30 22h40a10 10 0 0 1 10 10v26a10 10 0 0 1-10 10H48L32 80V68h-2a10 10 0 0 1-10-10V32a10 10 0 0 1 10-10z"/><path class="mk-l" d="M34 38h30M34 52h18"/><circle class="mk-d" cx="79" cy="21" r="10"/></svg></span></span></div>
+<div class="hud hud-c off" id="top"><div class="seg" id="seg"></div></div>
+<div class="hud hud-r"><button class="chip icon" aria-label="Ayarlar" id="setb"></button></div>
+<main id="main"></main>
+<div class="dock" id="dock">
+  <div id="answer" class="answer" hidden></div><div id="above" style="display:contents"></div>
+  <section class="composer" id="composer"><div class="c-row">
+    <button class="c-btn" aria-label="Dosya ekle" id="plus"></button>
+    <textarea id="input" rows="1" placeholder="Yaz, yapıştır ya da sor…" enterkeyhint="send" dir="auto" autocomplete="off" aria-label="Yaz"></textarea>
+    <button id="send" class="send round" disabled aria-label="Gönder"></button>
+  </div><div id="hint" class="c-hint" hidden></div></section>
+  <div id="below" class="tryit" hidden></div>
+</div>
+<div id="say" class="toast" role="status" hidden></div>
+<script src="../../when.js"></script>
+<script src="icons.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>

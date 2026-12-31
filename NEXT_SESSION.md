@@ -132,6 +132,19 @@ SIRA (sadece [ ] olanlar, sırayla; [~] başka oturumda, atla):
 - [x] 148 ÇOK ÖNEMLİ yapay zekâ az token harcasın (çok kayıt olunca): ölç + kes; PLAN 148 (00f90e8; sw v99; 1000 WhatsApp -%41, resim -%40, tekrar -%100; köprü restart gerek)
 - [x] 95g tarayıcı eklentisi (Chrome/Brave MV3: sağ tık → Nts'e gönder, köprünün /inbox ucuna; extension/ klasörü) (9a1313d; sw v100; köprü restart gerek; cihaz testi sahipte)
 
+ÜRÜN YOLU SIRASI (sahip 2027-01-01 "yapalım" dedi; ayrıntı PLAN 172–215):
+- [x] 187 durum satırı, 188 telefona bildirim, 189 otomatik test, 191 haftalık özet (sw v152)
+- [x] 172 seçildi (design/ilk-acilis-choices.json)
+- [ ] 173, 174, 175, 176 seçilene göre uygula
+- [ ] 215 arama hatası: "bu hafta #iş" 0 sonuç (küçük, query.js + query.test.mjs)
+- [ ] 205 dil kendiliğinden (TR · EN · AR)
+- [ ] 192b etiketsizler etiketlensin (köprü açık olmalı; testte tools/tokbench/fake-claude.mjs)
+- [ ] 192 her link okunsun ve özetlensin
+- [ ] 202 not birleştirme (önce örnek ekran, sonra uygulama)
+- [ ] 190 app.js bölünsün (senkron, yedek, pano); 173–176 bittikten sonra, çakışmasın
+- 177–179 sahibin aylık bütçe kararını bekliyor; 180 denemeyi kimlerle yapacağını
+Test: `node tools/test/all.mjs` (hepsi, ~1 dk), `... unit` (birkaç saniye). Yeni kod ayrı dosyada (health.js, week.js gibi), index.html + sw.js ASSETS'e eklenir.
+
 KURALLAR (sahip):
 - 3 DİL: kullanıcı Arapça + İngilizce + Türkçe yazar; her giriş/gösterim dir="auto", arama üç dilde (Arapça normalleştirme, Türkçe İ/ı) — PLAN 104 notu.
 - TELEFON ÖNCE (sahip, 2026-11-21): her arayüz işi telefonda (360/390 px) kusursuz olmadan bitmez; 101'den sonra phone-audit.mjs her işte 0 hata.

@@ -1380,7 +1380,9 @@ Site:
 ## Ürün yolu ve özellik havuzu (sahip, 2026-12-21; ayrıntı ve sıra aşağıda, başla denmeden yapılmaz)
 - (Önce (açık kalanlar)) 171'i (günlük yedek, kesinti uyarısı) commit + push et, gerçek hesapta bir yedek al ve geri getirmeyi dene.
 - (Önce (açık kalanlar)) Nts köprüsünü aç; Claude cevapları ona bağlı.
-- [ ] 172. (Aşama 1: İlk 30 saniye ve sade ekran) Önce tıklanabilir 2-3 örnek sayfa, bugünkü görünümle; sen seçmeden uygulamaya dokunulmaz.
+- [x] 172. (Aşama 1: İlk 30 saniye ve sade ekran) Önce tıklanabilir 2-3 örnek sayfa, bugünkü görünümle; sen seçmeden uygulamaya dokunulmaz.
+        ÖRNEK HAZIR (2027-01-01): design/ilk-acilis.html, 7 canlı örnek, gerçek style.css + when.js, yalnız yapay zekâ taklit: ilk açılış A Tek kutu · B Sohbet · C WhatsApp'tan getir (173, 181);
+        tek kutu 1 Önce gösterir · 2 Sonra düzeltirsin (175); sade ekran sekmeler 1 üstte · 2 altta (174). ✓/✗ + not → ilk-acilis-choices.json. SEÇİLDİ (2027-01-01, sahip "önerileni yap"): A + WhatsApp ikinci düğme, önce gösterir, telefonda sekmeler altta → 173–176.
 - [ ] 173. (Aşama 1: İlk 30 saniye ve sade ekran) İlk açılış: "Bir şey at" → düzenlenir → "Şimdi sor" → cevap. Yapay zekâ seçme penceresi kalkar.
 - [ ] 174. (Aşama 1: İlk 30 saniye ve sade ekran) Yeni kullanıcı yalnız Akış, Sor ve Pano'yu görür; gerisi kullandıkça açılır. Senin ekranın değişmez.
 - [ ] 175. (Aşama 1: İlk 30 saniye ve sade ekran) Tek kutu: kaydetme mi, arama mı, soru mu yazıdan anlaşılır; yanlış anlarsa tek dokunuşla düzelir.
@@ -1395,11 +1397,18 @@ Site:
 - [ ] 184. (Aşama 4: Geri gelme sebebi (deneme iyi giderse)) (yeni) iPhone için Kestirmeler ile "Nts'ye gönder"; Android'deki Paylaş → Nts'nin karşılığı.
 - [ ] 185. (Aşama 4: Geri gelme sebebi (deneme iyi giderse)) Panoyu salt okunur linkle paylaşma; link kapatılabilir, gizli kayıtlar ve kasa asla görünmez.
 - [ ] 186. (Aşama 4: Geri gelme sebebi (deneme iyi giderse)) İngilizce, sonra Arapça (sağdan sola düzen dahil). En son ücretli plan.
-- [ ] 187. (Senin günlük kullanımın için (ürün işinden bağımsız, küçük)) Ayarlar'da tek "Durum" satırı: Supabase, son yedek, köprü, GitHub. Bugünkü gibi bir sorun günlerce fark edilmeden kalmaz.
-- [ ] 188. (Senin günlük kullanımın için (ürün işinden bağımsız, küçük)) Canlı tutma veya yedek başarısız olursa telefonuna bildirim gelsin; bugün yalnız bilgisayarda çıkıyor.
-- [ ] 189. (Senin günlük kullanımın için (ürün işinden bağımsız, küçük)) Nts reposunda otomatik test (GitHub Actions): her push'ta birim testleri ve kesinti testi koşsun. Bugün hiç yok.
+- [x] 187. (Senin günlük kullanımın için (ürün işinden bağımsız, küçük)) Ayarlar'da tek "Durum" satırı: Supabase, son yedek, köprü, GitHub. Bugünkü gibi bir sorun günlerce fark edilmeden kalmaz.
+        (2027-01-01, sw v152) health.js `Status`: Ayarlar'ın en üstünde tek satır (yeşil/sarı/kırmızı), açınca Bulut · Yedek · Köprü · Dosyalar ayrı ayrı, her birinin düzeltme düğmesi yanında. Bozuksa ana ekrandaki
+        ayar düğmesinde kırmızı nokta, günde bir kez bildirim + 'Bak'. Yedek 3 günden eskiyse sorun sayılır. Telefonda bilgisayarın kapalı olması sorun sayılmaz. Ctrl+K: 'Durum'.
+- [x] 188. (Senin günlük kullanımın için (ürün işinden bağımsız, küçük)) Canlı tutma veya yedek başarısız olursa telefonuna bildirim gelsin; bugün yalnız bilgisayarda çıkıyor.
+        (2027-01-01, sw v152) Telefon kendisi bakar (sw.js `health`, periodic sync, günde en çok bir bildirim): sunucu cevap veriyor mu, GitHub'daki son yedek kaç günlük. Dış servis yok. Sınır: yalnız ana ekrana yüklü Android'de,
+        bildirim izni verilince (Ayarlar → Durum → Aç); iPhone'da Nts açılınca söyler. Test gerçek Chromium'da taklit sunucuyla geçti; gerçek telefonda sahip denemeli.
+- [x] 189. (Senin günlük kullanımın için (ürün işinden bağımsız, küçük)) Nts reposunda otomatik test (GitHub Actions): her push'ta birim testleri ve kesinti testi koşsun. Bugün hiç yok.
+        (2027-01-01, sw v152) .github/workflows/test.yml: birim + tarayıcı işleri; bilgisayarda aynı şey `node tools/test/all.mjs`. tools/test/pw.mjs Playwright'ı ve tarayıcıyı kendi bulur (Fluent365'teki kopya silinmişti). İlk push'ta GitHub'da yeşil mi bak.
 - [ ] 190. (Senin günlük kullanımın için (ürün işinden bağımsız, küçük)) app.js 8.364 satır: senkron, yedek ve pano ayrı dosyalara bölünsün; yeni işler daha az bozar.
-- [ ] 191. (Senin günlük kullanımın için (ürün işinden bağımsız, küçük)) Haftalık kısa özet: bu hafta ne kaydettin, hangi görev açık kaldı.
+- [x] 191. (Senin günlük kullanımın için (ürün işinden bağımsız, küçük)) Haftalık kısa özet: bu hafta ne kaydettin, hangi görev açık kaldı.
+        (2027-01-01, sw v152) week.js + db.js `weekBrief`: pazar 18:00'den salıya kadar ilk açılışta bir kez, sabah özetinin kartıyla: kayıt sayısı ve geçen haftayla farkı, konular, önemli olanlar, açık kalan görevler. Token harcamaz. Ayarlar'da aç/kapa.
+        Yanında düzeltildi: 107l'de gizlenen kayıtlar sabah özetine/bildirime ve (gizliler açıkken) PC'deki düz kopyaya giriyordu.
 - [ ] 192. (Senin seçtiklerin (öne alındı)) Her link okunsun: her linkin içi alınır ve özetlenir (bugün okuma kopyası var, özet yok).
         YouTube'da: videonun yazısı + özet + açıklamadaki linkler ayrı ayrı açılıp kısa özetlenir; "o videoda ne diyordu?" sorulabilir.
         Açıklamadaki linkler kartın altında "Videodaki linkler" olarak durur, ayrı kayıt olup listeyi doldurmaz.
@@ -1436,3 +1445,4 @@ Site:
 - (Senin kararın gereken) Telegram ve e-postayla kaydetmeyi 25 Kasım'da "gerek yok" diye kaldırmıştın. Başkaları için geri gelsin mi? Önerim: denemeden sonra karar ver.
 - (Senin kararın gereken) Sunucudaki yapay zekâ için aylık en çok kaç dolar? Tutar belli olmadan 177 başlamaz.
 - (Senin kararın gereken) Deneme kimlerle: öğrenciler mi, yakın çevren mi? Önerim: kendine WhatsApp'tan mesaj atan 5-10 tanıdık.
+- [ ] 215. (hata, 191 yapılırken bulundu) Aramada düz cümle ile # birlikte çalışmıyor: "bu hafta #iş" 0 sonuç veriyor, `tarih:"bu hafta" #iş` çalışıyor. İkisi birlikte anlaşılsın.
