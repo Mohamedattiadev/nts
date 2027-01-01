@@ -1379,19 +1379,26 @@ Site:
 
 ## Ürün yolu ve özellik havuzu (sahip, 2026-12-21; ayrıntı ve sıra aşağıda, başla denmeden yapılmaz)
 - (Önce (açık kalanlar)) 171'i (günlük yedek, kesinti uyarısı) commit + push et, gerçek hesapta bir yedek al ve geri getirmeyi dene.
-- (Önce (açık kalanlar)) Nts köprüsünü aç; Claude cevapları ona bağlı.
+- (Önce (açık kalanlar)) Nts köprüsü AÇIK: sahip 2027-01-01'de açtı (2026-11-26'da RAM/CPU için kapatmıştı). Denendi: uydurma kayıtla soru 2,8 sn'de doğru cevap; bekleyen kayıt yok.
 - [x] 172. (Aşama 1: İlk 30 saniye ve sade ekran) Önce tıklanabilir 2-3 örnek sayfa, bugünkü görünümle; sen seçmeden uygulamaya dokunulmaz.
         ÖRNEK HAZIR (2027-01-01): design/ilk-acilis.html, 7 canlı örnek, gerçek style.css + when.js, yalnız yapay zekâ taklit: ilk açılış A Tek kutu · B Sohbet · C WhatsApp'tan getir (173, 181);
         tek kutu 1 Önce gösterir · 2 Sonra düzeltirsin (175); sade ekran sekmeler 1 üstte · 2 altta (174). ✓/✗ + not → ilk-acilis-choices.json. SEÇİLDİ (2027-01-01, sahip "önerileni yap"): A + WhatsApp ikinci düğme, önce gösterir, telefonda sekmeler altta → 173–176.
-- [ ] 173. (Aşama 1: İlk 30 saniye ve sade ekran) İlk açılış: "Bir şey at" → düzenlenir → "Şimdi sor" → cevap. Yapay zekâ seçme penceresi kalkar.
-- [ ] 174. (Aşama 1: İlk 30 saniye ve sade ekran) Yeni kullanıcı yalnız Akış, Sor ve Pano'yu görür; gerisi kullandıkça açılır. Senin ekranın değişmez.
-- [ ] 175. (Aşama 1: İlk 30 saniye ve sade ekran) Tek kutu: kaydetme mi, arama mı, soru mu yazıdan anlaşılır; yanlış anlarsa tek dokunuşla düzelir.
-- [ ] 176. (Aşama 1: İlk 30 saniye ve sade ekran) GitHub ve köprü ayarları "Gelişmiş"e taşınır.
+- [x] 173. (Aşama 1: İlk 30 saniye ve sade ekran) İlk açılış: "Bir şey at" → düzenlenir → "Şimdi sor" → cevap. Yapay zekâ seçme penceresi kalkar.
+        (2027-01-01, sw v153) easy.js: hiç kaydı olmayan yeni tarayıcı ortada tek kutuyla açılır, 3 örnek + "WhatsApp'tan getir"; ilk kayıttan sonra kutu aşağı iner, "Şimdi sor: …" çıkar, cevap gelince sekmeler belirir.
+        Yapay zekâ penceresi ve 6 adımlık tur kendiliğinden açılmaz; bildirim izni ilk dakikada sorulmaz. Köprü/yapay zekâ olmadan da çalışır: konu ve cevap guess.js'teki kurallarla, kayıtların içinden bulunur.
+- [x] 174. (Aşama 1: İlk 30 saniye ve sade ekran) Yeni kullanıcı yalnız Akış, Sor ve Pano'yu görür; gerisi kullandıkça açılır. Senin ekranın değişmez.
+        (2027-01-01, sw v153) Yeni kullanıcı: Akış · Sor · Pano (telefonda altta, bilgisayarda üstte). İlk fotoğrafta Galeri, ilk görevde Görevler, 20 kayıtta süzgeçler + Takvim açılır. Var olan kullanıcının ekranı aynı (testi var);
+        eski kayıtlar başka cihazdan gelince sade ekran kendiliğinden kapanır. Ayarlar → Görünüm → Ekran: Sade / Tam.
+- [x] 175. (Aşama 1: İlk 30 saniye ve sade ekran) Tek kutu: kaydetme mi, arama mı, soru mu yazıdan anlaşılır; yanlış anlarsa tek dokunuşla düzelir.
+        (2027-01-01, sw v153) Tek kutu: düğmede Kaydet / Sor / Bul yazar, altta diğer ikisi ("yanlışsa dokun"), Tab da değiştirir. Sade ekranda açık; sende üç mod duruyor, Ayarlar → Görünüm → Kutu'dan açılır. guess.test.mjs + easy.e2e.mjs.
+- [x] 176. (Aşama 1: İlk 30 saniye ve sade ekran) GitHub ve köprü ayarları "Gelişmiş"e taşınır.
+        (2027-01-01, sw v153) Köprü, token harcaması ve GitHub dosyaları Ayarlar → Gelişmiş'te (herkes için). Durum satırındaki düzeltme düğmeleri yerinde.
 - [ ] 177. (Aşama 2: Kurulumsuz yapay zekâ) Düzenleme ve Sor sunucuda çalışır (Supabase Edge Function); kişi başı günlük sınır ve toplam aylık bütçe tavanı.
 - [ ] 178. (Aşama 2: Kurulumsuz yapay zekâ) Köprü sende seçenek olarak kalır. Şifre koyanın kayıtları sunucuda okunmaz, bu açıkça yazılır.
 - [ ] 179. (Aşama 2: Kurulumsuz yapay zekâ) Nts'ye ayrı Supabase projesi, gizlilik metni, uygulama içinden hesap silme, hata takibi.
 - [ ] 180. (Aşama 3: Gerçek kişilerle deneme) 5-10 kişi, iki hafta. Ölçü: ikinci hafta en az yarısı eski bir kaydını arayıp buldu mu? İçerik toplanmaz, yalnız sayılar.
 - [ ] 181. (Aşama 3: Gerçek kişilerle deneme) (yeni) WhatsApp sohbetini içe aktarma ilk açılışın kısa yolu olsun: "3 yıllık notların içinde ara" en güçlü ilk an.
+        (2027-01-01) Kısa yol ilk ekranda var (3 adım + dosya seç, sonra "Şimdi sor"). Kalan: gerçek WhatsApp dosyasıyla ilk açılışta sahip denesin; Android'de Paylaş listesinden Nts.
 - [ ] 182. (Aşama 3: Gerçek kişilerle deneme) (yeni) Uygulama içinde "Bulamadım" düğmesi: aramanın nerede kaçırdığını gösterir.
 - [ ] 183. (Aşama 4: Geri gelme sebebi (deneme iyi giderse)) Bugün ekranı: yaklaşan işin yanında, onunla ilgili eski kayıtlar. Sabah özetinin üstüne kurulur.
 - [ ] 184. (Aşama 4: Geri gelme sebebi (deneme iyi giderse)) (yeni) iPhone için Kestirmeler ile "Nts'ye gönder"; Android'deki Paylaş → Nts'nin karşılığı.
@@ -1412,15 +1419,40 @@ Site:
 - [ ] 192. (Senin seçtiklerin (öne alındı)) Her link okunsun: her linkin içi alınır ve özetlenir (bugün okuma kopyası var, özet yok).
         YouTube'da: videonun yazısı + özet + açıklamadaki linkler ayrı ayrı açılıp kısa özetlenir; "o videoda ne diyordu?" sorulabilir.
         Açıklamadaki linkler kartın altında "Videodaki linkler" olarak durur, ayrı kayıt olup listeyi doldurmaz.
-- [ ] 192b. (Senin seçtiklerin (öne alındı)) Etiketsizler etiketlensin: içe aktarılan, eski ya da Claude kapalıyken kaydedilen etiketsiz kayıtlar arka planda,
+- [x] 192b. (Senin seçtiklerin (öne alındı)) Etiketsizler etiketlensin: içe aktarılan, eski ya da Claude kapalıyken kaydedilen etiketsiz kayıtlar arka planda,
         günlük sınır içinde etiketlenir. Önce mevcut konularını kullanır, yeni konu açmaz; sayı Ayarlar'da görünür, istersen geri alınır.
-- [ ] 202. (Senin seçtiklerin (öne alındı)) Not birleştirme, karışıklık olmadan: Claude yalnız önerir, sen "Birleştir" demeden olmaz. Önce yan yana önizleme;
+        (2027-01-01, sw v156) autotag.js. Köprünün bugünkü /organize yolunu kullanır (köprü kodu değişmedi), cevaptan yalnız zaten var olan konular alınır (en çok 2), kaydın başka hiçbir yeri değişmez.
+        İki dakikada bir 30 kayıt, günde en çok 300; günlük token sınırının yarısı dolunca durur (gerisi yeni kayıtlara kalır), yeni kayıtlar hep önce. Yalnız köprünün olduğu bilgisayarda çalışır, panoda iş yaparken bekler.
+        Gizli, silinmiş, içe aktarma onayı bekleyen kayıtlar ve sohbet içindeki fotolar gönderilmez; resmin kendisi değil okunmuş yazısı gider. Uymayan kayıt etiketsiz kalır, yeniden sorulmaz.
+        Ayarlar → Yapay zekâ → Etiketsiz kayıtlar: aç/kapa, sıradaki, bugün bakılan, uymayan; konu konu ya da hepsini geri al (hepsi = durur da), Vazgeç. Elle kaldırdığın etiket geri gelmez. İz kayıtta: atag {t, at, off}.
+        Testler: tools/test/autotag.test.mjs, autotag.e2e.mjs (is, durur). Köprünün ayrı kopyası + sahte Claude: 46 kayıt 2 çağrı, ~5,9 bin token. Denenmedi: gerçek telefon.
+        İsabet (2027-01-01, çalışan köprü, gerçek Claude haiku, tek soru, 38 sn, ~13,6 bin token): 30 uydurma kayıt (tr/en/ar), 8 konu. Konusu olan 25 kaydın 25'i doğru, fazladan konu yok.
+        Hiçbir konuya uymayan 5 kayıttan 4'ü etiketsiz kaldı, 1'ine yanlış konu verildi ("The neighbour's cat is called Pamuk" → ev). Kayıtlar kısa ve açıktı; gerçek, karışık kayıtlarda oran daha düşük olabilir. Değişiklik gerekmedi.
+        Sınır: yalnız localhost:8787'de açık Nts'de çalışır. Sahibin asıl kayıtları github.io adresinde; localhost'ta 2027-01-01'de yalnız 3 deneme notu vardı, yani kayıtlar oraya gelene kadar iş yapmaz.
+- [x] 202. (Senin seçtiklerin (öne alındı)) Not birleştirme, karışıklık olmadan: Claude yalnız önerir, sen "Birleştir" demeden olmaz. Önce yan yana önizleme;
         eski notlar silinmez, yeni notun altında "Kaynaklar" olarak durur ve listeden gizlenir. Tek dokunuşla geri alınır.
         Aynı not iki birleşmeye girmez, farklı konular birleşmez, çelişen bilgi işaretlenir.
-- [ ] 205. (Senin seçtiklerin (öne alındı)) Dil kendiliğinden (TR · EN · AR): sesli notta Whisper dili kendi bulur, düğme gerekmez.
+        Örnekler (2027-01-01): design/birlestir.html, 7 canlı örnek: öneri yeri (A Toparla · B notu açınca), önizleme (1 yan yana · 2 alt alta),
+        çelişki (1 önce sen seç · 2 yenisi yazılır, eskisi işaretli kalır), sonuç (Kaynaklar + Ayır). Sahip "önerilen iyi olsun" dedi: A+B, 1 (telefonda 2), 2 (design/birlestir-choices.json).
+        YAPILDI (sw v155): merge.js. Öneri hem Toparla'da ("Aynı konudaki notlar") hem not penceresinde; bilgisayarda yan yana, telefonda alt alta; yeni değer yazılır, eskisi tarihiyle
+        işaretli kalır, "Bunu kullan" ile çevrilir. Yeni notta "Kaynaklar" ve "Ayır". Köprü kapalıysa cümleler olduğu gibi sıralanır. Sözler sahibinin kendi sözleri: kalın etiket, emoji, giriş cümlesi yok.
+        Testler: tools/test/merge.test.mjs, merge.e2e.mjs (akis, zeka). Denenmedi: gerçek Claude cevabı (köprü kapalı).
+        Örneği yaparken bulundu ve düzeltildi: kayıt penceresindeki "Bağlantılı" düğmeleri aynı noktada üst üste duruyordu (157d'den beri .rel-chip adı iki şeyde
+        kullanılıyordu; panodaki artık .rel-n). Testi: tools/test/lang.e2e.mjs yon.
+- [x] 205. (Senin seçtiklerin (öne alındı)) Dil kendiliğinden (TR · EN · AR): sesli notta Whisper dili kendi bulur, düğme gerekmez.
         Canlı sesli aramada tarayıcı dili önceden bilmek ister: son kullandığın dil, kutudaki yazı ve klavye dilinden seçilir.
         Düğmeler küçük bir "Otomatik" seçeneğinin arkasına geçer, yanlışsa tek dokunuşla düzeltilir ve öğrenir.
         Aynı kural her yerde: cevap sorunun dilinde, Arapça yazı sağdan sola, özetler kaydın dilinde.
+        (2027-01-01, sw v154) lang.js (dil tahmini, yapay zekâsız) + bridge/whisper.mjs (önce yalnız dili sorar, sonra bir kez yazar; tr/en/ar değilse ya da emin değilse uygulamanın beklediği dil).
+        Sesli notta düğme yok; kayıt penceresinde 'Yazının dili: Türkçe · English · العربية', dokununca yeniden yazılır, 'Geri al' var, elle değiştirilmiş yazıya sormadan dokunmaz. Sesle aramada tek düğme
+        ('Otomatik · Türkçe'), dokununca sıradaki dil, yanlış duyulan silinir, öğrenir. 'Bu kaynağa sor' ve gün özetleri artık hep Türkçe değil. Yanında düzeltildi: pencere açıkken bildirimdeki düğmeler ('Geri al', 'Panoya git')
+        dokunmayı almıyordu. Köprü kapalıyken yazıldı: gerçek insan sesiyle ve gerçek Claude cevabıyla denenmedi.
+        (2027-01-01, köprü açılınca, robot sesle) 5-6 sn'lik not ~25 sn sürüyor; yarısı dili bulmak (whisper iki kez koşuyor, tek koşuya inebilir). EN doğru; TR dili doğru, yazısı bozuk;
+        AR Türkçe sanıldı (whisper emin değildi: 0,24). Robot ses yanıltıyor olabilir: gerçek sesle denenecek.
+        (2027-01-01) Gerçek sesle (Tatoeba, herkese açık; 2 TR + 4 AR cümle) diller doğru: bozukluk robot sestenmiş. Süre dinlemede gidiyor (not ne kadar kısa olursa olsun 30 sn'lik pencere), eskiden iki kez dinliyordu: dili artık küçük model
+        buluyor (ggml-tiny.bin, 75 MB, ~/.local/share/whisper; 33 yerine 3,6 sn işlemci), %80 emin değilse eskisi gibi büyük model. İşe yaramayanlar: `-ac` (döngüye giriyor), q8_0 model (aynı süre), tek `-l auto` koşusu (yine iki kez dinler).
+        Ölçüm (aynı cümle, yüklü bilgisayar, sırayla): TR 135 → 102 sn, AR 209 → 175 sn; yazılar aynı. Küçük model emin değilse kazanç yok (AR 1 cümle: 198 sn). Yarıya inmedi: kalan süre büyük modelin dinlemesi.
+        Çalışan köprü 16:26'da başladı, yeni kod köprü yeniden başlayınca devreye girer.
 - [ ] 193. (Diğer fikirler) Link fiyatı izleme: kaydettiğin ürünün fiyatı düşünce haber verir.
 - [ ] 194. (Diğer fikirler) Kayıttaki tarih takvime eklenir (.ics dosyası ya da Google Takvim).
 - [ ] 195. (Diğer fikirler) Fiş ve makbuz fotoğrafından tutar, tarih ve yer çıkar; aylık harcama listesi.
@@ -1445,4 +1477,37 @@ Site:
 - (Senin kararın gereken) Telegram ve e-postayla kaydetmeyi 25 Kasım'da "gerek yok" diye kaldırmıştın. Başkaları için geri gelsin mi? Önerim: denemeden sonra karar ver.
 - (Senin kararın gereken) Sunucudaki yapay zekâ için aylık en çok kaç dolar? Tutar belli olmadan 177 başlamaz.
 - (Senin kararın gereken) Deneme kimlerle: öğrenciler mi, yakın çevren mi? Önerim: kendine WhatsApp'tan mesaj atan 5-10 tanıdık.
-- [ ] 215. (hata, 191 yapılırken bulundu) Aramada düz cümle ile # birlikte çalışmıyor: "bu hafta #iş" 0 sonuç veriyor, `tarih:"bu hafta" #iş` çalışıyor. İkisi birlikte anlaşılsın.
+- [x] 215. (hata, 191 yapılırken bulundu) Aramada düz cümle ile # birlikte çalışmıyor: "bu hafta #iş" 0 sonuç veriyor, `tarih:"bu hafta" #iş` çalışıyor. İkisi birlikte anlaşılsın.
+        (2027-01-01, sw v153) query.js `tagged`.
+- [x] 216. (sahip, 2027-01-01) Boş ekran kalabalık; kayıtta süre ve İptal yeni satır açmasın; kutuya çok yazınca da düzgün dursun.
+        (2027-01-01, sw v155) Boş ekran: tek düğme + altında "WhatsApp'tan içe aktar" (Ayarlar zaten sağ üstte). Kutu tek satır: süre + İptal yazının yerinde, dil / "benzer kayıt" / "sor" düğmeleri de aynı sırada (fitBox).
+        Yazı sığmazsa kutunun tam genişliğini alır, düğmeler altında tek sıra; kutu boşalınca tek satıra döner. Bildirim, büyüyen kutuyu örtmez. Testi: tools/test/box.e2e.mjs (satir, uzun).
+        Açık soru: içinde tek link olan uzun yazı, adı link olan bir kayda dönüşüyor (db.js itemsFromInput); uzun yazıda not olarak mı kalsın?
+- [x] 217. (sahip, 2027-01-01: "2 click basınca text notu yazıyorum ya o çok sıkıntılı, her açıdan her ihtimali de test et") Panoda çift tıkla yazılan not.
+        (2027-01-01, sw v155) Bulunan ve düzeltilenler: not bitince bütün öbür kartlar yerinden kayıyordu (günler artık yerinde durur, sonra gelen günler notun çevresinden dolaşır: `amid`, Board.hold/avoid);
+        ilk harfler kayboluyor ya da araç kısayolu sayılıyordu (kutu artık aynı anda açılır); yazarken başka kayıt gelince ya da sayfa kapanınca yazılan gidiyordu (0,4 sn'de bir sessiz kayıt, pano yazarken yeniden çizilmez);
+        nota çift tık üstüne ikinci not açıyordu; boş not kayıt bırakıyordu (artık ilk harfle kayıt olur); başka pencereye geçince not kapanıyordu; yazarken Ctrl+Z silinmiş başka kaydı geri getiriyordu;
+        uzaktan (%60 altı) yazılamıyordu (pano o noktaya yaklaşır); kenarda taşıyordu; yapıştırılan liste düz yazı kalıyordu, resim kayboluyordu (ayrı kart olur); "Not yaz…" görünmüyordu;
+        yazar yazmaz sürükleyince kart elden kaçıyordu; seçili notta yazmaya başlamak araçları açıyordu (artık nota yazar); süzgeç notu gizlerse söylenir; karta çift tık pencereyi açıp kapatıyordu.
+        Ayrıca: yeni not yanındaki kartı örtmeyen en yakın yere açılır ve hep kartların üstünde durur (Ink.room); %40'tan uzakta nota çift tık yeni not açmaz, o not yaklaşıp açılır.
+        Testi: tools/test/note.e2e.mjs (1/4 … 4/4, d|m). Denenmedi: gerçek telefon (özellikle iPhone'da çift dokunma).
+- [x] 218. (sahip, 2027-01-01, "daha rahat olması için ne lazım" → "hallet") Arama penceresi sadeleşsin: sonuçlar öne, gerisi tek düğmeye.
+        (2027-01-01, sw v156) Üstte yalnız sayı + anladığı süzgeç ("Geçen hafta ×"); Anlamca da ara, Claude ile ara, Sayfada gör, Aramayı sabitle, Arama dili ve tuşlar "Daha fazla"da. Tür/etiket düğmeleri 8'den çok
+        sonuçta kendiliğinden görünür; 4 ve daha az sonuç büyük durur; gösterilenden çoksa altta "30 kaydın hepsini gör". Sonuç yoksa ne denenebileceği açıkta. Pencere başlığı klasör başlığının stilini de alıyordu (.f-head), düzeldi.
+        Küçük pürüzler: telefonda "Tarihe git" ilk karta değmiyor; basılan düğmenin ipucu balonu geri gelmiyor. Testi: tools/test/find.e2e.mjs.
+- [x] 219. (sahip, 2027-01-01: "başka böyle hatalar var mı, position değiştirme sorunları vardı, olabilecek ne varsa") Kendi kendine oynayan, kaybolan, iki kez olan şeyler
+        (2027-01-01, sw v156) Pano: konan kart / not / çizim yanındaki güne (etiket düzeninde etikete) bağlı durur (pos.d/dx/dy, çizimde tie): gün eklenince, aralık değişince, yenileyince yanındakiyle kalır,
+        günleri itmez. Eskiden konmuşlar yayındaki sürümle birebir aynı yerde. Çıkarılan kartın yeri o oturumda boş kalır, altındakiler kaymaz. Etiket düzeninde taşımak zaman düzenini bozmaz (posBy['~etiket']).
+        Ctrl+Z / Ctrl+Y artık taşımayı, toplu taşımayı, hizalamayı, boyutu da geri alır (önceden son notu siliyordu) ve en son yapılandan başlar. Sürüklerken Esc iptal; telefonda "Kart taşındı · Geri al".
+        Eski güne kayıt gelince baktığın yer ekranda durur; panodan çıkıp dönünce aynı yerdesin. Liste / galeri: yeni kayıt, yıldız, silme okuduğun satırı kaydırmaz; panodan dönünce aynı satır (keep.js).
+        Yarım yazı: kutudaki 12 saat bu cihazda kalır; açık kayıt penceresi yazdıkça kaydeder. Çift tık: kapat / sil'in ikinci tıkı arkadaki kaydı açmaz; pencere kapanışı animasyona takılıp kalmaz.
+        Pencerede yazarken sayfa kapanırsa, veritabanı yazmaya yetişmese de son sözler durur (hn-late). Toplu silme de Ctrl+Z ile döner.
+        Ayın ilk günlerinde pano açılınca / sığdırınca bugün ekranda (telefonda hiç görünmüyordu) ve soldaki menünün altında değil (Board.fit).
+        Uzaktan (%40 altı, boardlite.js): yazı (T) notları kayboluyordu, renkli notların hepsi sarıydı, tema değişince kartlar eski renkte kalıyordu; üçü de yakından göründüğü gibi.
+        Testi: tools/test/stay.e2e.mjs (1/6 … 6/6, d|m). Denenmedi: gerçek telefon.
+- [x] 220. (sahip, 2027-01-01: "başka?") Aynı türden hataların devamı: iki pencere, yenileme, arama, proje değiştirme, telefonu çevirme
+        (2027-01-01, sw v156) İki pencere açıkken birinde yazılan öbüründe hemen görünür; eskiden öbürü eski metni geri yazıp yenisini siliyordu (Keep.tabs, BroadcastChannel 'nts-items', yalnız kayıt kimliği gider).
+        Arka sekmeye dönünce değişen metin de alınır (reloadFromDB yalnız sayıya bakıyordu). Yenileyince 30 dakika içinde aynı yer: panoda kamera, listede satır (Keep.place, sessionStorage).
+        Aramayı temizleyince liste aynı satırda; projeler arası gidip gelince her panonun kamerası kendinde (Board.cams); telefon yan dönünce ortadaki kart ortada.
+        219'da bir satır içi not hn-view kaydını kapatmıştı (son görünüm hatırlanmıyordu; yayına çıkmadı), düzeldi. Testi: stay.e2e.mjs (1/6 … 6/6).
+        Yayından önceki testte bulundu (eskiden beri vardı): liste daha çizilmeden panoya dönülünce (yavaş ya da yüklü cihaz, hızlı geçiş) pano kamerasız kalıyordu, yakınlaştırma çalışmıyordu. Düzeldi (renderNow).

@@ -1,3 +1,33 @@
+ŞU ANKİ DURUM (2027-01-01 gece) — ÖNCE BUNU OKU; aşağıdaki eski hat kurallarıyla çelişirse burası geçerli:
+- ANA KLASÖRDE çalış (/home/ati/Attia-Pro/Projects/hizli_note, dal main). `tools/handoff.sh` ve A/B hatlarını sahip istemeden kullanma.
+- Birikmiş iş (173–176, 205, 202, 215–220, 192b) commit + push edildi: sw v156. Sonraki yayında VERSION v157 olur.
+- COMMIT ve PUSH: o onay yalnız birikmiş iş içindi, bitti. Sonraki işlerde yeniden sor. Mesajda Claude imzası olmaz.
+- Köprüyü başlatma, durdurma, yeniden başlatma (sahibin sözüyle). Yapay zekâ işlerini gerçek köprüyle değil tools/tokbench/fake-claude.mjs ile dene.
+- Aynı klasörde başka oturum da dosya değiştirmiş olabilir: her dosyayı taze oku, yalnız kendi satırlarını değiştir, sw.js VERSION'a bak.
+
+SIRADAKİ (sırayla; bir oturumda 2–3 madde):
+1. 192 her link okunsun ve özetlensin (PLAN 192).
+2. 190 app.js bölünsün (birikmiş iş commit'lendi, artık başlanabilir).
+Sahipte bekleyenler: asıl kayıtlar localhost:8787'ye gelsin mi (Google ile giriş; 192b ancak o zaman işe yarar, 163 ile aynı konu) · 177–179 aylık bütçe · 180 denemeyi kimlerle · gerçek WhatsApp dosyası · gerçek telefonda deneme (iPhone çift dokunma, Android geri tuşu) · 216'daki soru (içinde tek link olan uzun yazı link kaydı mı olsun).
+
+192b YAPILDI (2027-01-01 gece, autotag.js, PLAN 192b). localhost:8787 uygulamayı bu klasörden açar (commit olmadan da yeni kod).
+AMA sahibin kayıtlarında henüz ÇALIŞMIYOR: localhost:8787'de yalnız 3 deneme notu ve 1 konu var (en az 3 konu ister); asıl kayıtlar github.io adresinde (Brave, Default profili), orada etiketleme çalışmaz (yalnız localhost).
+
+ÖĞRENİLENLER (192b):
+- Arka plan işi: AI.call('/organize', {auto: true}) + S.aiBusy; kayıttaki iz atag {t, at, off}. Etiketi elle kaldıran kod NtsAutoTag.hand'den, toplu ad değişimi NtsAutoTag.rename'den geçer.
+- Köprüyü denemek: ayrı HOME + sahte claude + başka port (tools/tokbench.mjs'deki gibi); sayfada S.settings.bridgeUrl = location.origin, çünkü uygulama hep 8787'yi dener.
+- Testte pencere üstündeki bildirime koordinatla dokun (locator.click "intercepts" der). Saate bağlı test olur: panodaki kartların yeri saate göre değişir.
+
+ÖĞRENİLENLER (219, 220):
+- Bu bilgisayar çok yüklü (load 12–35): testte sabit bekleme yanıltır, stay.e2e.mjs'deki settle / still / cen / card kullan. Yük altında düşen vakayı önce tek başına koş, sonra karar ver.
+- Satır ortasına `// not` yazma: arkasındaki kodu kapatır (hn-view böyle bozuldu, düzeldi).
+- Pano yeri = {x,y,o,d,dx,dy} (Board.place / tieTo / stray), etiket düzeni ayrı: posBy['…~etiket']. Kamera: Board.leave / back / cams. Liste yeri, yarım yazı, yenileme, iki pencere: keep.js.
+
+TEST SONUCU (2027-01-01 gece, yayından önce): birim testlerin hepsi geçti. 57 tarayıcı parçasının 51'i ilk koşuda, kalan 6'sı tekrarında geçti. Biri gerçek hataydı (liste çizilmeden panoya dönünce pano kamerasız kalıyordu, düzeldi, testi stay.e2e.mjs'de);
+öbürleri yüktendi: testler artık sabit süre değil pano çizilene kadar bekler (drawn). Yayından sonraki sonuç: `gh run list`. Gerçek telefonda denenmedi.
+
+----------------------------------------------------------------
+
 PARALEL HATLAR (sahip, 2026-11-23: "iş hızlansın, 2 oturum 2 oturum, her oturum tek iş, token fazla kullanılmasın"):
 İki hat (A, B) aynı anda çalışır; her oturum TEK madde yapar, sonra kendi hattına devreder. Her hat kendi git worktree'sinde:
 A → ../hizli_note-A (dal lane-A, test sunucusu port 8791), B → ../hizli_note-B (dal lane-B, port 8792). Ana klasör (hizli_note)
@@ -135,13 +165,16 @@ SIRA (sadece [ ] olanlar, sırayla; [~] başka oturumda, atla):
 ÜRÜN YOLU SIRASI (sahip 2027-01-01 "yapalım" dedi; ayrıntı PLAN 172–215):
 - [x] 187 durum satırı, 188 telefona bildirim, 189 otomatik test, 191 haftalık özet (sw v152)
 - [x] 172 seçildi (design/ilk-acilis-choices.json)
-- [ ] 173, 174, 175, 176 seçilene göre uygula
-- [ ] 215 arama hatası: "bu hafta #iş" 0 sonuç (küçük, query.js + query.test.mjs)
-- [ ] 205 dil kendiliğinden (TR · EN · AR)
-- [ ] 192b etiketsizler etiketlensin (köprü açık olmalı; testte tools/tokbench/fake-claude.mjs)
+- [x] 173, 174, 175, 176 uygulandı (easy.js, guess.js, sw v153; yayında)
+- [x] 215 "bu hafta #iş" araması
+- [x] 205 dil kendiliğinden (lang.js, bridge/whisper.mjs, sw v154; yayında)
+- [x] 192b etiketsizler etiketlensin (autotag.js, sw v156; yayında; isabet: 25/25 doğru, uymayan 5 kaydın 1'ine yanlış konu)
 - [ ] 192 her link okunsun ve özetlensin
-- [ ] 202 not birleştirme (önce örnek ekran, sonra uygulama)
-- [ ] 190 app.js bölünsün (senkron, yedek, pano); 173–176 bittikten sonra, çakışmasın
+- [x] 202 not birleştirme (merge.js, design/birlestir-choices.json, sw v155; yayında)
+- [x] 217 panoda çift tıkla yazılan not (tools/test/note.e2e.mjs, sw v155; yayında)
+- [x] 219 kendi kendine oynayan / kaybolan / iki kez olan şeyler (keep.js, Board.place/stray/look, tools/test/stay.e2e.mjs; yayında)
+- [x] 220 iki pencere, yenileyince / aramadan / projeden dönünce aynı yer, telefonu çevirme (keep.js, Board.cams; yayında)
+- [ ] 190 app.js bölünsün (senkron, yedek, pano)
 - 177–179 sahibin aylık bütçe kararını bekliyor; 180 denemeyi kimlerle yapacağını
 Test: `node tools/test/all.mjs` (hepsi, ~1 dk), `... unit` (birkaç saniye). Yeni kod ayrı dosyada (health.js, week.js gibi), index.html + sw.js ASSETS'e eklenir.
 
