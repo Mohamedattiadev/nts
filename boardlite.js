@@ -5,7 +5,7 @@
 // zoom in. Day heads, cluster shapes and titles stay as they are.
 const BoardLite = {
   LITE: .4, // below 40 % the words are not readable anyway
-  imgs: new Map(), asked: new Set(), // id → Image (thumbnails already made on this device)
+  rows: new WeakMap(), imgs: new Map(), asked: new Set(), // id → Image (thumbnails already made on this device)
   zooming: false, // 170: while a zoom is moving every card is painted (one canvas); the real cards come back when it rests (180 ms)
   on() { const c = S.cam; return S.view === 'board' && !!c && (c.k < this.LITE || (this.zooming && !reduced() && Board.M?.size > 40)) && (c.k >= Board.FAR || Board.mode() === 'topic'); },
   cv() {
@@ -18,7 +18,24 @@ const BoardLite = {
     const cs = getComputedStyle(document.documentElement), v = n => cs.getPropertyValue(n).trim();
     this._th = document.documentElement.dataset.theme;
     return this._col = { card: v('--surface') || '#fff', line: v('--line') || '#ddd', ink: v('--line-2') || '#ccc', pic: v('--surface-2') || '#eee', text: v('--text') || '#111',
-      link: v('--t-link'), note: v('--t-note'), file: v('--t-file'), image: v('--t-img'), video: v('--t-img'), audio: v('--t-file'), pdf: v('--t-file'), chat: v('--t-note') };
+      link: v('--t-link'), note: v('--t-note'), file: v('--t-file'), image: v('--t-img'), video: v('--t-img'), audio: v('--t-file'), pdf: v('--t-file'), chat: v('--t-note'),
+      mark: Object.fromEntries(COLORS.map(([c]) => [c, v('--c-' + c)])), dark: this._th === 'dark', font: getComputedStyle(document.body).fontFamily || 'system-ui, sans-serif' };
+  },
+  // 219: a note keeps its own colour and its words from far away (every one was yellow, and a text without paper was not there at all)
+  note(g, i, X, Y, W, H, k, col) {
+    const own = col.mark[i.color], big = i.sticky === 'text', s = (i.fs || (big ? 20 : 15)) * k, lh = s * (big ? 1.45 : 1.5), pad = (big ? 4 : 14) * k;
+    if (!big) { const r = Math.max(1, 4 * k); g.beginPath(); g.roundRect(X, Y, W, H, [r, r, 14 * k, r]); g.fillStyle = col.card; g.fill(); g.globalAlpha = col.dark ? .22 : .3; g.fillStyle = own || col.mark.yellow; g.fill(); g.globalAlpha = 1; }
+    if (s < 1 || !i.text) return; const f = (px, b = big) => `${b ? 600 : 400} ${px}px ${col.font}`, max = big ? 420 : W / k - 28;
+    let rows = this.rows.get(i); // cut into lines once, at full size (an edited note is a new object)
+    if (!rows) { rows = []; g.font = f(s / k);
+      for (const l0 of i.text.split('\n')) { const l = l0.replace(/^\s*(#{1,3} |- \[[ x]\] |> )/, '').replace(/^\s*[-*] /, '• ').replace(/\*\*|__|~~|`/g, '').trim().slice(0, 200); if (!l || rows.length > 11) continue;
+        let row = ''; for (const w of l.split(' ')) { if (row && g.measureText(row + ' ' + w).width > max) { rows.push(row); row = w; } else row = row ? row + ' ' + w : w; } rows.push(row); }
+      rows = rows.map(t => ({ t, w: g.measureText(t).width, rtl: /^[^a-z\u00c0-\u024f]*[\u0590-\u08ff]/i.test(t) })); this.rows.set(i, rows); }
+    g.save(); if (!big && s >= 5) { g.beginPath(); g.rect(X, Y, W, H); g.clip(); } g.fillStyle = big && own ? own : col.text; g.font = f(s); g.textBaseline = 'top'; g.textAlign = 'left'; let y = Y + (big ? 2 : 12) * k;
+    for (const { t, w, rtl } of rows) { if (!big && y + s > Y + H) break; const x = rtl && !big ? X + W - pad - w * k : X + pad;
+      if (s < 5) { g.globalAlpha = .55; g.fillRect(x, y + s * .25, Math.min(max, w) * k, Math.max(1, s * .45)); } // too small to read: a line where the words are
+      else { g.direction = rtl ? 'rtl' : 'ltr'; g.fillText(t, x, y); } y += lh; }
+    g.restore();
   },
   draw() {
     const on = this.on(), c = this._cv;
@@ -32,9 +49,9 @@ const BoardLite = {
     for (const m of Board.M.values()) {
       if (m.x > x2 || m.x + m.w < x1 || m.y > y2 || m.y + m.h < y1) continue;
       const X = m.x * k + ox, Y = m.y * k + oy, W = m.w * k, H = (m.auto ? m.h : Board.est(m.i)) * k;
-      if (m.i.sticky) { g.fillStyle = m.i.sticky === 'text' ? 'transparent' : '#fde68a'; g.fillRect(X, Y, W, H); continue; }
+      if (m.i.sticky) { this.note(g, m.i, X, Y, W, H, k, col); continue; }
       g.fillStyle = col.card; g.beginPath(); g.roundRect(X, Y, W, H, r); g.fill();
-      g.strokeStyle = col.line; g.lineWidth = 1; g.stroke();
+      g.strokeStyle = col.line; g.lineWidth = 1; g.stroke(); const mk = col.mark[m.i.color]; if (mk) { g.fillStyle = g.strokeStyle = mk; g.globalAlpha = .06; g.fill(); g.globalAlpha = .38; g.stroke(); g.globalAlpha = 1; } // 219: its colour, as close up
       let ty = Y + 8 * k;
       if (!hasVisual(m.i)) { // 169: an empty box says what it holds — its kind's icon in its kind's colour, big enough to see from afar
         const kd = this.kind(m.i), s = Math.min(W, H) * (k > .45 ? .22 : .42); if (s > 5) { const ix = k > .45 ? X + 12 * k : X + (W - s) / 2, iy = k > .45 ? Y + H - s - 10 * k : Y + (H - s) / 2;

@@ -105,6 +105,12 @@ function toast(msg, ms = 2600, icon = '', action = null) {
   t.style.animation = 'none'; t.offsetHeight; t.style.animation = '';
   clearTimeout(toast._t); toast._t = setTimeout(() => { t.hidden = true; }, ms);
 }
+// An open window makes everything outside it inert: the message was seen above it, but "Geri al" got no tap. There the place of the tap decides.
+for (const ev of ['pointerdown', 'mousedown', 'click']) addEventListener(ev, e => {
+  const t = $('#toast'); if (!t || t.hidden || e.target.closest?.('#toast') || !document.querySelector('dialog:modal')) return;
+  const b = [...t.querySelectorAll('.t-act')].find(x => { const r = x.getBoundingClientRect(); return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+  if (b) { e.preventDefault(); e.stopImmediatePropagation(); if (ev === 'click') b.onclick(); }
+}, true);
 const kTok = n => n >= 1e6 ? (n / 1e6).toLocaleString('tr-TR', { maximumFractionDigits: 1 }) + ' milyon' : n >= 1000 ? Math.round(n / 1000).toLocaleString('tr-TR') + ' bin' : String(Math.round(n)); // 148
 const domain = u => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 // 147b: asked for every item on many redraws (10k items: ~60 ms a view change on a phone) → remembered per timestamp
@@ -188,7 +194,8 @@ function subOf(i) {
 }
 const mdPlain = t => !/[*=`#>|!\[]|^\s*[-+\d]/m.test(t) ? t : t.split('\n').filter(l => !/^```|^\|?\s*:?-{2,}[-|: ]*$|^(-{3,}|\*{3,})$/.test(l.trim())).filter(l => !Ed.IMG.test(l.trim())).map(Ed.plain).join('\n'); // 106b (106c: picture lines never show as "![](nts:…)"): no Markdown marks in one-line previews
 const HIDDEN = new Set(['draw', 'vault', 'bridge', 'ghlink', 'boards', 'summaries', 'saved']); // drawings live only on the board; the vault is its own place; 'bridge' is the phone's Claude address
-const hid = i => HIDDEN.has(i.type) || !!i.priv && !S.privOn; // 107l: hidden records (priv.js) stay out of every list until 'Gizli kayıtlar' is opened
+const hid = i => HIDDEN.has(i.type) || !!i.priv && !S.privOn || !!i.into && inMerge(i); // 107l: hidden records (priv.js) stay out of every list until 'Gizli kayıtlar' is opened
+const inMerge = i => { const m = byId(i.into); return !!m && !m.deleted; }; // 202: it stands under a merged note; that one in the trash → it is back
 const alive = () => S.items.filter(i => !i.deleted && !hid(i));
 // lookups rebuilt only when the item list changes (S.items is always replaced, never mutated in place)
 let _bm, _bmOf;
@@ -206,12 +213,12 @@ function relIndex() {
 }
 function relatedOf(i) {
   const { groups, links } = relIndex(), ids = new Set([...(i.group ? groups.get(i.group) || [] : []), ...(links.get(i.id) || [])]); ids.delete(i.id);
-  return [...ids].map(byId).filter(x => x && !x.deleted);
+  return [...ids].map(byId).filter(x => x && !x.deleted && !hid(x));
 }
 
 // ---------- search ----------
 const rawText = i => [i.title, i.meta?.title, i.meta?.description, i.meta?.site, i.text, i.url, i.url && domain(i.url),
-  i.fileName, i.content, i.ocr, i.summary, (i.tags || []).join(' '), (i.vtags || []).join(' '), i.hues && window.NtsQuery?.hueWords(i), i.todo?.text, i.project, i.chat, (i.highlights || []).map(h => h.text).join(' '), readText(i)].filter(Boolean).join(' ');
+  i.fileName, i.content, i.ocr, i.summary, (i.tags || []).join(' '), (i.vtags || []).join(' '), i.hues && window.NtsQuery?.hueWords(i), i.todo?.text, i.project, i.chat, (i.highlights || []).map(h => h.text).join(' '), readText(i), (i.from || []).map(x => byId(x)?.text || '').join(' ')].filter(Boolean).join(' ');
 // 104c: the readable copy of a link (bridge /article) is searched like the item's own text
 const readText = i => i.read?.blocks?.length ? i.read.blocks.map(b => b.x || '').join(' ').slice(0, 20000) : '';
 const idxEntry = h => ({ h, w: [...new Set(h.split(/[^\p{L}\p{N}]+/u).filter(Boolean))] });
@@ -292,7 +299,8 @@ function runSearch() {
   runSearch0(q);
 }
 function runSearch0(q) {
-  if (window.NtsQuery && !NtsQuery.isPlain(q)) {
+  const tq = findMode() && window.NtsQuery ? NtsQuery.tagged(q) : null, tn = tq ? NtsQuery.natural(tq.q, { chats: chatNames() }) : null, tag = tn?.chips.length ? tq.tags : ''; // 215: "bu hafta #iş"
+  if (window.NtsQuery && !tag && !NtsQuery.isPlain(q)) {
     const x = S.qx = NtsQuery.compile(q, { hay: qHay, raw: rawText, title: titleOf, kind: fileKind, site: i => i.meta?.site || domain(i.url || ''), src: qSrc });
     const toks = tokens(x.terms.join(' ')); S.hits = new Map();
     // is:silindi: deleted items aren't search results (they can't be opened), the trash shows the ones that match
@@ -306,7 +314,7 @@ function runSearch0(q) {
     return;
   }
   // 104a: in Ara mode a plain sentence gives filter chips: "geçen hafta pdf fatura" → [Geçen hafta] [PDF] + "fatura"
-  const nl = findMode() && window.NtsQuery ? NtsQuery.natural(q, { chats: chatNames() }) : null;
+  const nl = tag ? { ...tn, filter: `${tn.filter} ${tag}` } : findMode() && window.NtsQuery ? NtsQuery.natural(q, { chats: chatNames() }) : null;
   if (nl && (nl.chips.length || nl.rest !== q)) { // 105a: chips, or only filler words dropped ("bana faturaları göster" → "faturaları")
     S.nl = nl; const f = nl.filter ? NtsQuery.compile(nl.filter, { hay: qHay, raw: rawText, title: titleOf, kind: fileKind, site: i => i.meta?.site || domain(i.url || ''), src: qSrc }) : null;
     const toks = tokens(nl.rest); S.hits = new Map();
@@ -436,8 +444,13 @@ const inList = (i, k) => k === 'unseen' ? unseen(i) : k.startsWith('p:') ? i.pro
 const groupOf = i => i.type === 'file' && fileKind(i) === 'image' ? 'photo' : i.type;
 // several boards: "Genel" (main) and project boards; a card has its own place on each board
 const onMain = () => !S.board || S.board === 'main';
-const posOf = i => onMain() ? i.pos : i.posBy?.[S.board];
-const setPos = (i, p) => { const t = Date.now(); if (onMain()) { i.pos = p; i.posAt = t; } else { i.posBy = { ...(i.posBy || {}), [S.board]: p }; i.posByAt = { ...(i.posByAt || {}), [S.board]: t }; } };
+// 219: each board keeps its places, and the tag layout keeps its own (key '~etiket'): a card moved there stays in its day on the time layout.
+// A place is { x, y } plus, since 219, the day (or tag) it stands beside: d, dx, dy — so it stays beside it when days come, go or are filtered (Board.render).
+// o: what this item adds to where the days begin: nothing (0), or the place it had under the old rule [x, y]
+const TAGPOS = '~etiket', posKey = () => (onMain() ? '' : S.board) + (Board.mode() === 'topic' ? TAGPOS : ''), posIn = (i, k) => k ? i.posBy?.[k] : i.pos;
+const posOf = i => posIn(i, posKey()), posTime = i => posIn(i, onMain() ? '' : S.board), hasPos = i => !!(posTime(i) || posIn(i, (onMain() ? '' : S.board) + TAGPOS));
+const placeOf = i => posOf(i) || (i.sticky ? posTime(i) || posIn(i, (onMain() ? '' : S.board) + TAGPOS) : undefined); // a note written on one layout is on the other one too
+const setPos = (i, p, k = posKey()) => { const t = Date.now(); if (!k) { i.pos = p; i.posAt = t; } else { i.posBy = { ...(i.posBy || {}), [k]: p }; i.posByAt = { ...(i.posByAt || {}), [k]: t }; } };
 // 109b: a card's place has its own time, so an edit made elsewhere with an older place never moves the card back
 function keepPos(m, l, r) {
   const la = l.posAt || 0, ra = r.posAt || 0;
@@ -454,7 +467,7 @@ function keepPos(m, l, r) {
 const bfold = n => String(n || '').trim().replace(/\s+/g, ' ').toLocaleLowerCase('tr');
 let _bf = ['', '']; const curFold = () => _bf[0] === S.board ? _bf[1] : (_bf = [S.board, bfold(S.board)])[1];
 const inBoard = (i, n) => { const b = n === undefined ? curFold() : bfold(n); return !!i.project && bfold(i.project) === b || (i.boards || []).some(x => bfold(x) === b); };
-const onBoard = i => onMain() ? true : inBoard(i) || !!posOf(i);
+const onBoard = i => onMain() ? true : inBoard(i) || hasPos(i);
 const boardNames = () => { const b = byId('boards'), own = b && !b.deleted ? b.names || [] : [], seen = new Map();
   for (const n of [...S.items.filter(i => i.project && !i.deleted).map(i => i.project), ...own]) { const k = bfold(n); if (k && !seen.has(k)) seen.set(k, n); }
   return [...seen.values()].sort((a, b) => a.localeCompare(b, 'tr')); };
@@ -509,7 +522,7 @@ function visible0(keepAll) {
     && (S.view !== 'board' || onBoard(i))
     && (S.view !== 'board' || !onMain() || !i.archive || i.pos || i.onBoard || Range.arch())
     // a board is a workspace: its time range (153: every board has its own; a project board starts with Tümü), plus whatever you put or moved there
-    && (S.view !== 'board' || posOf(i) || i.onBoard || i.sticky || inRange(i.ts))
+    && (S.view !== 'board' || hasPos(i) || i.onBoard || i.sticky || inRange(i.ts))
   ).sort((a, b) => (S.sortPrio ? prioRank(a) - prioRank(b) : 0) || (S.searchOn && S.qx?.sort === 'old' ? a.ts - b.ts : b.ts - a.ts));
 }
 const prioRank = i => i.prio === 'high' ? 0 : i.prio === 'low' ? 2 : 1;
@@ -769,20 +782,31 @@ const ImgFind = {
     for (const [id, s] of S.imgFind.hits) { const i = byId(id); if (!i) continue; S.hits.set(id, s >= .75 ? 20 + s : (S.hits.get(id) || 0) + 1 + s); }
   },
 };
-// 105e: search by voice: the mic (Web Speech) next to the box in Ara, only where the browser has it; tr / en / ar (a tap on the
-// language chip under the box while listening changes it, remembered). The words appear as they are heard and search live.
-const MIC_L = [['tr-TR', 'TR'], ['en-US', 'EN'], ['ar-SA', 'AR']];
+// 105e: search by voice: the mic (Web Speech) next to the box in Ara, only where the browser has it. The words appear as they are heard
+// and search live. 205: the browser must be told the language before it listens: lang.js guesses it (box, last one, keyboard, own notes);
+// the chip "Otomatik · TR" under the box says which, a tap = the next likeliest, what was misheard goes away, and it is remembered.
 const Mic = {
   SR: window.SpeechRecognition || window.webkitSpeechRecognition, on: false, r: null,
-  lang() { let l = null; try { l = localStorage.getItem('nts-mic'); } catch { } if (MIC_L.some(x => x[0] === l)) return l; const n = (navigator.language || 'tr').slice(0, 2); return n === 'en' ? 'en-US' : n === 'ar' ? 'ar-SA' : 'tr-TR'; },
-  setLang(l) { try { localStorage.setItem('nts-mic', l); } catch { } if (this.on) { this.stop(); setTimeout(() => this.start(), 250); } else updateSend(); },
+  order: ['tr'], n: 0, fixed: false, cur() { return this.order[this.n]; },
+  guess(text = '') {
+    const g = k => { try { return localStorage.getItem(k) || ''; } catch { return ''; } };
+    const own = S.items.filter(i => i.type === 'note' && !i.deleted && !i.conv && i.text).sort((x, y) => y.ts - x.ts).slice(0, 12).map(i => i.text);
+    return NtsLang.pick({ text, last: g('nts-mic'), lastAt: +g('nts-mic-at') || 0, recent: own, keys: NtsLang.keys, nav: navigator.languages || [navigator.language] });
+  },
+  learn(l) { try { localStorage.setItem('nts-mic', NtsLang.BCP[l]); localStorage.setItem('nts-mic-at', now()); } catch { } },
+  next() { // wrong language: the next likeliest one, from the words that stood there before
+    const r = this.r; this.n = (this.n + 1) % this.order.length; this.fixed = true; this.learn(this.cur());
+    if (r) { r.onresult = r.onerror = r.onend = null; try { r.abort(); } catch { } this.r = null; }
+    const inp = $('#input'); inp.value = this.base; inp.dispatchEvent(new Event('input')); haptic(8); updateSend(); setTimeout(() => { if (this.on && !this.r) this.start(true); }, 250);
+  },
   toggle() { this.on ? this.stop() : this.start(); },
-  start() {
+  start(again) {
     if (!this.SR) return;
-    if (!navigator.onLine) return toast('Çevrimdışı: sesle arama internet ister (sesi tarayıcı yazıya çevirir). Yazarak arama çalışır.', 3600, 'mic');
-    const inp = $('#input'), base = inp.value.trim(), r = this.r = new this.SR();
-    r.lang = this.lang(); r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
-    r.onresult = e => { let t = ''; for (const x of e.results) t += x[0].transcript; inp.value = (base ? base + ' ' : '') + t.trim(); inp.dispatchEvent(new Event('input')); };
+    if (!navigator.onLine) return this.on = false, updateSend(), toast('Çevrimdışı: sesle arama internet ister (sesi tarayıcı yazıya çevirir). Yazarak arama çalışır.', 3600, 'mic');
+    const inp = $('#input'), base = inp.value.trim(), r = this.r = new this.SR(); this.base = base;
+    if (again !== true) { this.order = this.guess(base); this.n = 0; this.fixed = false; } const l = this.cur();
+    r.lang = NtsLang.BCP[l]; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+    r.onresult = e => { let t = ''; for (const x of e.results) t += x[0].transcript; inp.value = (base ? base + ' ' : '') + t.trim(); inp.dispatchEvent(new Event('input')); if (e.results[e.results.length - 1]?.isFinal && NtsLang.of(t) === l) this.learn(l); };
     r.onerror = e => { const m = { 'not-allowed': 'Mikrofon izni yok (adres çubuğundan izin ver)', 'service-not-allowed': 'Mikrofon izni yok', network: 'Sesle arama internet ister', 'no-speech': 'Ses duyulmadı, tekrar dene', 'audio-capture': 'Mikrofon bulunamadı', 'language-not-supported': 'Bu dil sesle desteklenmiyor' }[e.error];
       if (m) toast(m, 2800, 'mic'); };
     r.onend = () => { if (this.r === r) { this.on = false; this.r = null; updateSend(); } };
@@ -793,10 +817,11 @@ const Mic = {
 };
 // 95a: voice note. In Not with an empty box the mic records: hold it = record while held, release saves; a short tap = start, tap
 // again = save; İptal / Esc throws it away. The sound is saved at once as an audio file (works offline, without the bridge); the bridge
-// writes it out as text on the PC (whisper.cpp, no cloud), also later for notes recorded while it was off. Language = the mic chip.
+// writes it out as text on the PC (whisper.cpp, no cloud), also later for notes recorded while it was off. 205: whisper finds the
+// language itself; if it was wrong, the record's window has the other two (one tap writes it out again).
 const Voice = {
   can: () => !!(navigator.mediaDevices?.getUserMedia && window.MediaRecorder),
-  here: () => S.mode === 'note' && Voice.can(),
+  here: () => S.mode === 'note' && S.view !== 'askv' && Voice.can(),
   on: false, rec: null, t0: 0, tick: 0, dn: 0, cancel: false, MAX: 300e3,
   mime: () => ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find(m => MediaRecorder.isTypeSupported?.(m)) || '',
   async start() {
@@ -831,14 +856,33 @@ const Voice = {
     toast(S.bridgeOk ? 'Sesli not kaydedildi · yazıya dökülüyor…' : 'Sesli not kaydedildi (köprü açılınca yazıya dökülür)', 2600, 'mic');
     if (S.bridgeOk) this.write(saved.id, blob);
   },
-  async write(id, blob) { // → i.text (only if the user wrote nothing there meanwhile); tx: 1 done, 0 = the bridge can't (no whisper)
+  async write(id, blob, lang = '') { // → i.text (only if the user wrote nothing there meanwhile); tx: 1 done, 0 = the bridge can't (no whisper); txH: the text as whisper wrote it
     try {
-      const r = await AI.call('/transcribe', { audio: b64enc(new Uint8Array(await blob.arrayBuffer())), mime: blob.type, lang: Mic.lang().slice(0, 2) }, 600000);
+      const r = await AI.call('/transcribe', { audio: b64enc(new Uint8Array(await blob.arrayBuffer())), mime: blob.type, lang: lang || 'auto', hint: Mic.guess()[0] }, 600000);
       const i = byId(id); if (!i || i.deleted) return;
+      if (!r.ok && lang) return () => toast(r.error === 'no-whisper' ? 'Köprüde whisper yok: yazı aynı kaldı' : 'Yeniden yazılamadı, yazı aynı kaldı', 4000, 'mic');
       if (!r.ok) { await upsert([{ ...i, tx: 0 }]); if (r.error === 'no-whisper') toast('Köprüde whisper yok: ses kaydı duruyor, yazıya dökülmedi', 4000, 'mic'); return; }
-      await upsert([{ ...i, text: i.text?.trim() ? i.text : r.text, tx: 1, txLang: r.lang || undefined }]);
-      if (r.text) toast('Sesli not yazıya döküldü', 2000, 'check');
-    } catch (e) { console.warn('transcribe', e); }
+      const l = NtsLang.code(r.lang), mine = !lang && i.text?.trim(); if (l && (lang || NtsLang.of(r.text) === l)) Mic.learn(l);
+      if (lang && !r.text) return () => toast(`${NtsLang.NAME[lang]} olarak bir şey duyulmadı; yazı aynı kaldı`, 3600, 'mic');
+      await upsert([{ ...i, text: mine ? i.text : r.text, tx: 1, txLang: l || undefined, ...(mine ? {} : { txH: fnv(r.text || '') }), ...(lang ? { title: i.userTitle ? i.title : undefined, summary: undefined, pending: true } : {}) }]);
+      if (lang) { AI.kick(); return () => toast(`Yeniden yazıldı · ${NtsLang.NAME[lang]}`, 6000, 'check', { label: 'Geri al', fn: async () => { await upsert([{ ...byId(id), text: i.text, title: i.title, summary: i.summary, txLang: i.txLang, txH: i.txH, pending: i.pending }]); this.redraw(id); } }); }
+      else if (r.text) toast('Sesli not yazıya döküldü', 2000, 'check');
+    } catch (e) { console.warn('transcribe', e); if (lang) return () => toast('Yeniden yazılamadı: ' + e.message, 4000, 'x'); }
+  },
+  busy: new Set(),
+  langRow(i) { // in the record's window: which language it was written in, the other two one tap away
+    if (!i.voice || i.tx !== 1) return ''; const l = NtsLang.code(i.txLang), b = this.busy.has(i.id);
+    return `<div class="d-vl"><span>${b ? 'Yeniden yazılıyor…' : l ? `Yazının dili: ${NtsLang.NAME[l]}` : 'Yazının dili'}</span>${NtsLang.ALL.filter(x => x !== l).map(x => `<button data-vlang="${x}" lang="${x}"${b ? ' disabled' : ''}>${NtsLang.NAME[x]}</button>`).join('')}<small>yanlışsa dokun</small></div>`;
+  },
+  async redraw(id) { const d = $('#sheet'), here = () => d.open && d.querySelector('.d-vl') && d.dataset.vid === id; if (here()) await d._commit?.(); here() ? openItem(id) : render(); }, // what was typed in the window while whisper worked is kept
+  async again(id, lang, sure) {
+    const i = byId(id); if (!i || this.busy.has(id)) return;
+    if (!S.bridgeOk && !(await AI.health())) return toast('Yeniden yazmak için bilgisayardaki Nts köprüsü açık olmalı', 3600, 'mic');
+    if (!sure && i.text?.trim() && fnv(i.text) !== i.txH) return toast('Bu yazıyı elle değiştirmişsin. Ses yeniden yazılırsa değişikliklerin gider.', 8000, 'mic', { label: 'Yine de yaz', fn: () => this.again(id, lang, true) });
+    const u = await blobFor(i).catch(() => null); if (!u) return toast('Ses dosyası bu cihazda yok', 2800, 'mic');
+    this.busy.add(id); await this.redraw(id);
+    let say; try { say = await this.write(id, await (await fetch(u)).blob(), lang); } finally { this.busy.delete(id); await this.redraw(id); }
+    say?.(); // after the window is drawn again: opened later, it would lie over the message and "Geri al" could not be tapped
   },
   async backfill() { // voice notes saved while the bridge was off (this device has the sound)
     if (this._bf || !S.bridgeOk) return; this._bf = true;
@@ -1210,6 +1254,7 @@ function metaHtml(i, { tags = 2, acts = false, day = false, due = true } = {}) {
     ${i.prio === 'high' ? `<span class="m-prio">${ic('flag', 'sm')}Yüksek</span>` : ''}
     ${i.todo && due ? (() => { const d = dueInfo(i.todo.due); return `<span class="m-todo ${i.todo.done ? 'done' : i.todo.doing ? 'doing' : d?.cls || ''}">${ic('todo', 'sm')}${i.todo.done ? 'Bitti' : i.todo.doing ? 'Yapılıyor' : d ? d.label : 'Görev'}</span>`; })() : ''}
     ${rel ? `<span class="rel">${ic('rel', 'sm')}${rel}</span>` : ''}
+    ${i.from ? `<span class="m-from">${ic('layers', 'sm')}${i.from.length} nottan</span>` : ''}
     ${(i.tags || []).slice(0, tags).map(tagChip).join('')}
     ${(i.tags || []).length > tags ? `<span class="tg more" title="${i.tags.length - tags} etiket daha">+${i.tags.length - tags}</span>` : ''}
     ${i.pending && S.bridgeOk ? `<span class="pend">${ic('spark', 'sm')}düzenleniyor</span>` : ''}${acts ? actsHtml(i) : ''}</div>`;
@@ -1689,7 +1734,7 @@ function renderChrome() {
   const lists = LISTS.filter(([k]) => !listHidden(k)).map(([k, icn]) => [k, icn, listName(k), k === 'unseen' ? C.unseen : k.startsWith('p:') ? C.projs.get(k.slice(2)) || 0 : C.lists.get(k) || 0]);
   const nUnseen = C.unseen; if (nUnseen || f.list === 'unseen') lists.push(['unseen', 'clock', listName('unseen'), nUnseen]);
   const listOn = k => S.view !== 'todo' && f.list === k;
-  $('#viewSwitch').innerHTML = VIEWS.map(([v, icn, l]) => `<button class="${S.view === v ? 'on' : ''}" data-view="${v}" title="${l}">${ic(icn, 'sm')}<span>${l}</span></button>`).join('');
+  $('#viewSwitch').innerHTML = Easy.views().map(([v, icn, l]) => `<button class="${S.view === v ? 'on' : ''}" data-view="${v}" title="${l}">${ic(icn, 'sm')}<span>${l}</span></button>`).join('');
   $('#filterLbl').textContent = S.view === 'todo' ? 'Yapılacaklar' : f.src ? srcName(f.src) : f.list ? listName(f.list) : f.tag ? '#' + f.tag : f.star ? 'Yıldızlı' : types.find(t => t[0] === f.type)[2];
   fitHud();
   const stars = C.stars;
@@ -1738,6 +1783,7 @@ const palTab = () => `<button class="pal-tab${S.palOpen ? ' on' : ''}" data-palt
 // mark and add / take away the board's pen tab (rebuilding all of it cost 30–300 ms a switch at 10k items on a phone)
 function chromeView() {
   for (const b of $('#viewSwitch').children) b.classList.toggle('on', b.dataset.view === S.view);
+  Easy.mark(); // 174: the phone's bottom tabs
   const pt = $('#rail .pal-tab'), want = S.view === 'board';
   if (want && !pt) $('#rail').insertAdjacentHTML('beforeend', palTab()); else if (!want && pt) pt.remove();
 }
@@ -1922,11 +1968,11 @@ function renderNow() {
       if (!S._lqNow) { LiveQ.apply(true); return later(); }
     }
     S._lqNow = false; clearTimeout(S._lqT);
-    const items = visible(), none = !alive().length;
+    const items = visible(), none = !alive().length, kp = onlyMore ? null : Keep.before(); // 219
     const fv = S.view === 'todo' ? 'todo' : S.view === 'gallery' ? 'gallery' : S.view === 'list' ? 'list' : null; // 102: same view redrawn → FLIP
     const fr = fv && S._fv === fv && !onlyMore && $('#' + fv), fb = fr && Flip.snap(fr); S._fv = fv;
     if (viewOnly && !none) chromeView(); else if (!same) renderChrome(); // 104g: a live search that only needs other rows drawn doesn't change the rail / side lists
-    for (const v of ['list', 'board', 'gallery', 'topics', 'todo', 'cal']) $('#' + v).hidden = (none && v !== 'todo') || S.view !== v;
+    for (const v of ['list', 'board', 'gallery', 'topics', 'todo', 'cal', 'askv']) $('#' + v).hidden = (none && v !== 'todo') || S.view !== v;
     document.body.classList.toggle('board-view', S.view === 'board' && !none);
     { const bp = $('#boardBtn'), on = S.view === 'board' && !none; bp.tabIndex = on ? 0 : -1; const pp = $('#boardPop'); if (!on && pp) pp.hidden = true; bp.setAttribute('aria-expanded', String(!!pp && !pp.hidden)); } // 146: a redraw keeps the open list's state (the tip checks it) // 116: outside the board the logo is just the logo
     document.body.classList.toggle('gallery-view', S.view === 'gallery' && !none); Peek.dock();
@@ -1936,27 +1982,29 @@ function renderNow() {
     Rail.place();
     $('#empty').hidden = !none || S.view === 'todo';
     if (S.view === 'todo') Todo.render();
-    else if (none) $('#empty').innerHTML = emptyHtml('inbox', 'Kendine not at', 'WhatsApp\'ta kendine attığın gibi: kutuya yaz ya da link, resim, dosya yapıştır. Kutunun solunda üç mod var: <b>Not</b> kaydeder, <b>Ara</b> yazdıkça bulur, <b>Sor</b> ' + aiTo() + ' sorar (<b>Tab</b> ile değişir).',
-      `<button class="btn primary" data-do="sample">${ic('spark', 'sm')}Örnek verilerle dene</button><button class="btn secondary" data-do="wa">${ic('chat', 'sm')}WhatsApp'tan içe aktar</button><button class="btn secondary" data-do="settings">${ic('settings', 'sm')}Ayarlar</button>`);
+    else if (none && Easy.fresh()) $('#empty').innerHTML = Easy.hello(); // 173
+    else if (none) $('#empty').innerHTML = emptyHtml('inbox', 'Kendine not at', Box.on() ? 'Kutuya yaz ya da link, resim, dosya yapıştır. Bir şey ararken ya da sorarken de aynı kutuya yaz.' : 'Kutuya yaz ya da link, resim, dosya yapıştır.',
+      `<button class="btn primary" data-do="sample">${ic('spark', 'sm')}Örnek verilerle dene</button><button class="e-link" data-do="wa">WhatsApp'tan içe aktar</button>`);
     // 147b: back to the list from another view with nothing else changed → the rows drawn last time are still right (10k items, phone: ~0.3 s saved)
     else if (S.view === 'list' && !live && !onlyMore && S._lkey && vkey.every((x, k) => x === S._lkey[k]) && $('#list').firstElementChild) { }
-    else if (S.view === 'list') items.length ? renderList(items, onlyMore) : ($('#list').innerHTML = live ? emptyHtml('search', 'Bulunamadı', 'Başka bir kelime dene ya da <b>Tab</b> ile ' + aiTo() + ' sor.') : !S.q && filtered() ? emptyHtml('filter', 'Bu süzgeçte kayıt yok', 'Süzgeci kaldır ya da kutuya yeni bir şey yaz.', unfilterBtn()) : emptyHtml('search', 'Benzer kayıt yok', 'Enter\'a basarsan bunu yeni not olarak kaydeder. ' + aiTo() + ' sormak için <b>Tab</b>\'a bas.'));
+    else if (S.view === 'list') items.length ? renderList(items, onlyMore) : ($('#list').innerHTML = live ? emptyHtml('search', 'Bulunamadı', Box.on() ? 'Başka bir kelime dene.' : 'Başka bir kelime dene ya da <b>Tab</b> ile ' + aiTo() + ' sor.') : !S.q && filtered() ? emptyHtml('filter', 'Bu süzgeçte kayıt yok', 'Süzgeci kaldır ya da kutuya yeni bir şey yaz.', unfilterBtn()) : emptyHtml('search', 'Benzer kayıt yok', 'Enter\'a basarsan bunu yeni not olarak kaydeder.' + (Box.on() ? '' : ' ' + aiTo() + ' sormak için <b>Tab</b>\'a bas.')));
     else if (S.view === 'board') { // typing in the box doesn't rebuild the board: only data, filters or a real search do
       // 150: which board (and range) is part of the key: another board is always redrawn, from its own fit (an old camera kept its cards off screen)
       const key = [S.items, JSON.stringify(S.filter), S.sortPrio, live ? 'L' : S.searchOn && S.q, live ? 'L' : S.searchOn && S.hits, S.linkFrom, Board.id()];
-      if (Board._key && Board._key[6] !== key[6]) S.cam = null;
+      if (Board._key && Board._key[6] !== key[6] && Board._for !== key[6]) S.cam = null; Board._for = null;
       if (!Board._key || !Board.M || key.some((x, k) => x !== Board._key[k])) { Board._key = key; Board.render(visible(true)); }
       else if (!S.cam) { Board.fit(false); Board.cull(); } // 147b2: back on the board with nothing changed: the same cards from the fit, no rebuild (phone 4x: 70–540 ms)
     }
     else if (S.view === 'gallery') renderGallery(items);
     else if (S.view === 'cal') Cal.render(items);
+    else if (S.view === 'askv') Easy.askPage(); // 174
     else renderTopics(items);
     if (S.view !== 'gallery' && Sel.mode) Sel.clear(); if (S.view !== 'board') Link.end();
     S._lkey = S.view === 'list' && !live && items.length ? vkey : S.view === 'list' ? null : S._lkey;
-    Flip.play(fr, fb);
+    if (!Keep.after(kp)) Flip.play(fr, fb);
     Scrub.draw(none || S.view === 'todo' || S.view === 'cal' ? [] : items);
     if (!$('#splash').classList.contains('gone')) { $('#splash').classList.add('gone'); performance.mark?.('nts-ui'); } // 94e: first screen time (tools/bench-start.log)
-    Badge.set(); Sample.bar(); Rel.update();
+    Badge.set(); Sample.bar(); Rel.update(); Easy.draw(none);
 }
 
 // ---------- data changes ----------
@@ -2033,12 +2081,14 @@ async function addFromInput(input) {
   return saved;
 }
 async function removeItem(i) { // to the trash for 30 days (whole item + file kept), then gone for good
-  S.undo = { ...i }; haptic(14);
+  const back = i.from ? NtsMerge.sources(i).length : 0; // 202: a merged note gives its old notes back
+  S.undo = { ...i, _at: now() }; haptic(14);
   await upsert([{ ...i, deleted: true, deletedAt: now() }]);
-  toast('Çöp kutusuna taşındı', 6000, 'trash', { label: 'Geri al', fn: undoDelete });
+  toast(back ? `Çöp kutusuna taşındı, ${back} eski not listeye döndü` : 'Çöp kutusuna taşındı', 6000, 'trash', { label: 'Geri al', fn: undoDelete });
 }
 async function undoDelete() {
-  const u = S.undo; if (!u) return; S.undo = null;
+  const { _at, many, ...u } = S.undo || {}; if (!u.id && !many) return; S.undo = null;
+  if (many) { await upsert(many.map(i => ({ ...i, deleted: false, deletedAt: undefined }))); return toast('Geri alındı', 1800, 'check'); } // 219: several deleted together come back together
   await upsert([{ ...u, deleted: false, deletedAt: undefined }]); toast('Geri alındı', 1800, 'check');
 }
 // 107m: first run → "Örnek verilerle dene": a dozen sample items (notes, links, tasks, a picture, two linked cards) marked `sample`,
@@ -2157,7 +2207,7 @@ async function itemAction(a, id) {
 
 // ---------- composer ----------
 const isQuestion = t => { URL_RE.lastIndex = 0; const u = URL_RE.test(t); URL_RE.lastIndex = 0; return /\?\s*$/.test(t.trim()) && !u; };
-function clearBox() { const inp = $('#input'); inp.value = ''; S.q = ''; S.searchOn = false; runSearch(); autoGrow(); render(); closeAnswer(); }
+function clearBox() { const inp = $('#input'); inp.value = ''; S.q = ''; S.searchOn = false; runSearch(); autoGrow(); render(); closeAnswer(); Box.reset(); }
 function hideHits() { S.hitsOff = true; S.hitSel = -1; renderHits(); }
 function closeAnswer() { $('#answer').hidden = true; document.body.classList.remove('answering'); }
 function renderHits() {
@@ -2171,13 +2221,14 @@ function renderHits() {
   };
   if (findMode() && !q && S.sugOn && !S.attach.length) { if (Find.top.length) { Find.top = []; updateSend(); } return show('hits find sug', sugHtml()); } // 104e: empty box → suggestions
   if (!findMode() || !q) { // 103b: only Ara mode opens results; Not shows a "N benzer kayıt" chip, Sor asks
+    S.fMore = false;
     if (Find.top.length) { Find.top = []; updateSend(); }
     if (el.hidden || el.classList.contains('closing')) return;
     el.classList.add('closing'); el._ht = setTimeout(() => { el.hidden = true; el.classList.remove('closing'); el._html = ''; el._cls = ''; }, 140); return;
   }
   // 103a: hitsOff = the page changed (or "Sayfada gör"); the filter stays, a small chip says so, typing/focus brings the window back
   if (S.hitsOff) return show('qchip', `${ic('search', 'sm')}${hueDots(q)}<span dir="auto">${esc(S.nl ? [S.nl.rest, ...S.nl.chips.map(c => c.label)].filter(Boolean).join(' · ').slice(0, 48) : q.slice(0, 40))} · ${S.hits?.size || 0} kayıt</span><button data-clear title="Aramayı temizle" aria-label="Aramayı temizle">${ic('x', 'sm')}</button>`);
-  show('hits find', '<div class="f-head"></div><div class="f-ac" hidden></div><div class="f-hlp"></div><div class="f-ans" hidden></div><div class="f-chips"></div><div class="f-grid"></div><div class="f-sem"></div><div class="h-foot"></div>');
+  show('hits find', '<div class="f-head"></div><div class="f-ac" hidden></div><div class="f-more" hidden></div><div class="f-hlp"></div><div class="f-ans" hidden></div><div class="f-chips"></div><div class="f-grid"></div><div class="f-sem"></div><div class="h-foot"></div>');
   Find.draw(el, q);
 }
 // 104g2: the m-th smallest number of a typed array (quickselect, the array is reordered): ~2 passes instead of a full sort
@@ -2246,15 +2297,19 @@ const Find = {
     const top = [...tags].sort((a, b) => (b[0] === f.tag) - (a[0] === f.tag) || b[1] - a[1]).slice(0, narrow() ? 4 : 6);
     const rest = S.nl ? S.nl.rest : q; // 104a: a plain sentence's dates / kinds / sources are chips (× takes the words out of the box)
     const im = ImgFind.on() ? S.imgFind : null; // 105f
-    this.set(el, '.f-head', `<span class="f-q">${im ? `<img class="f-qimg" src="${im.url}" alt="Aranan resim">${im.ocr ? '' : `<b>${IMG_KEY}</b>`}${im.busy ? '<span class="f-n">· karşılaştırılıyor…</span>' : im.reading ? '<span class="f-n">· yazısı okunuyor…</span>' : ''}` : ic('search', 'sm')}${S.nl?.chips.length ? '<span class="f-und">Anladığım:</span>' : ''}${hueDots(rest)}${rest && !(im && !im.ocr) ? `<b dir="auto">${esc(rest.slice(0, 40))}</b>` : ''}${nlChips()}<span class="f-n">· ${nItems} kayıt</span></span><button data-qhelp class="${S.qHelp ? 'on' : ''}" title="Arama dili" aria-label="Arama dili örnekleri" aria-expanded="${!!S.qHelp}">?</button><button data-clear title="Aramayı temizle (Esc)" aria-label="Aramayı temizle">${ic('x', 'sm')}</button>`);
+    this.set(el, '.f-head', `<span class="f-q">${im ? `<img class="f-qimg" src="${im.url}" alt="Aranan resim">${im.ocr ? '' : `<b>${IMG_KEY}</b>`}${im.busy ? '<span class="f-n">· karşılaştırılıyor…</span>' : im.reading ? '<span class="f-n">· yazısı okunuyor…</span>' : ''}` : ''}<b class="f-cnt">${nItems ? nItems + ' kayıt' : 'Kayıt yok'}</b>${hueDots(rest)}${nlChips()}</span><button data-fmore class="f-mb${S.fMore ? ' on' : ''}" aria-expanded="${!!S.fMore}">Daha fazla${ic('chev', 'sm')}</button><button data-clear title="Aramayı temizle (Esc)" aria-label="Aramayı temizle">${ic('x', 'sm')}</button>`);
     Suggest.cur = Suggest.of(S.q); el.querySelector('.f-ac').hidden = !Suggest.cur; this.set(el, '.f-ac', Suggest.html()); // 104e
     this.set(el, '.f-hlp', S.qHelp ? qHelpHtml() : '');
+    const plain = im && !im.ocr ? '' : (S.nl ? S.nl.rest : q).trim(), mo = el.querySelector('.f-more'), kb = (k, t) => `<kbd>${k}</kbd> ${t}`; mo.hidden = !S.fMore;
+    this.set(el, '.f-more', !S.fMore ? '' : (plain ? semBtns(plain) : '') + (nItems ? `<button class="btn secondary sm" data-all>${ic('list', 'sm')}Sayfada gör</button><button class="btn secondary sm" data-lpin>${ic('pin', 'sm')}Aramayı sabitle</button>` : '')
+      + `<button class="btn secondary sm${S.qHelp ? ' on' : ''}" data-qhelp aria-expanded="${!!S.qHelp}"><b>?</b>Arama dili</button><span class="d-only">${[kb('Enter', 'ilk sonucu aç'), kb('↓', 'gez'), kb('Tab', 'mod'), kb('Esc', 'temizle')].join(' · ')}</span>`);
     const ah = ansHtml(items), ae = el.querySelector('.f-ans'); ae.hidden = !ah; this.ans = !!ah; this.set(el, '.f-ans', ah); // 105b
     const T = [['all', 'Hepsi', all.it.length], ['photo', 'Resim'], ['note', 'Not'], ['link', 'Link'], ['file', 'Dosya']].map(([t, l, n]) => [t, l, n ?? cnt.get(t) ?? 0]);
+    el.querySelector('.f-chips').hidden = !(S.fMore || all.it.length > 8 || f.type !== 'all' || f.tag); // a handful of results needs no narrowing
     this.set(el, '.f-chips', T.filter(([t, , n]) => n || t === f.type).map(([t, l, n]) => `<button class="f-ty${f.type === t ? ' on' : ''}" data-ftype="${t}">${l}<small>${n}</small></button>`).join('')
       + (top.length ? '<span class="f-sep"></span>' + top.map(([t, n]) => `<button class="f-tag${f.tag === t ? ' on' : ''}" data-ftag="${esc(t)}" title="${f.tag === t ? 'Etiketi kaldır' : 'Bu etikete daralt'}"><span class="muted">#</span><span dir="auto">${esc(t)}</span><small>${f.tag === t ? ic('x', 'sm') : n}</small></button>`).join('') : ''));
     const g = el.querySelector('.f-grid'), want = items.slice(0, narrow() ? 12 : 24), old = new Map([...g.children].filter(n => n.dataset.open).map(n => [n.dataset.open, n]));
-    this.top = want.map(i => i.id);
+    this.top = want.map(i => i.id); g.classList.toggle('few', want.length > 0 && want.length < 5); // few results: bigger
     if (S.hitSel >= want.length) S.hitSel = want.length - 1;
     // 104g2: only tiles that change their place in the grid are measured (and slide); a key that keeps the order reads no layout
     const anim = !reduced() && !el.classList.contains('closing'), before = new Map(), was = new Map([...g.children].map((n, k) => [n, k]));
@@ -2273,17 +2328,15 @@ const Find = {
     el.querySelector('.f-loose')?.remove(); const askq = window.NtsQuery && NtsQuery.intent(S.q) === 'ask'; // the "Soru gibi" button is below then
     if (want.length && (S.loose || dym)) g.insertAdjacentHTML('beforebegin', `<div class="f-loose">${S.loose === 'nofilter' ? 'Süzgeçlerle bir şey yok; süzgeçsiz bulunanlar' : S.loose === 'drop' ? `Hepsine uyan yok; “${esc(S.looseLabel)}” olmadan` : S.loose ? 'Hepsini içeren kayıt yok; en yakınlar' : ''}${dym}</div>`);
     if (!want.length && S.trashQ) g.insertAdjacentHTML('beforeend', `<div class="f-none">${S.trashQ.n ? `Çöpte ${S.trashQ.n} kayıt eşleşiyor` : 'Çöpte eşleşen kayıt yok'}<button class="btn secondary sm" data-trashq>${ic('trash', 'sm')}Çöpte gör</button></div>`);
-    else if (!want.length) g.insertAdjacentHTML('beforeend', `<div class="f-none">${dym || 'Bulunamadı.'}<button class="btn secondary sm" data-mode="note">${ic('pen', 'sm')}Not olarak kaydet</button>${askq ? '' : `<button class="btn secondary sm" data-mode="ask">${ic('spark', 'sm')}${aiTo()} sor</button>`}</div>`);
+    else if (!want.length) g.insertAdjacentHTML('beforeend', `<div class="f-none">${dym}${S.fMore ? '' : semBtns(plain)}<button class="btn secondary sm" data-mode="note">${ic('pen', 'sm')}Not olarak kaydet</button>${askq || plain.length > 2 ? '' : `<button class="btn secondary sm" data-mode="ask">${ic('spark', 'sm')}${aiTo()} sor</button>`}</div>`);
     if (anim) {
       const moves = []; for (const [n, a] of before) { if (!n.isConnected) continue; const b = n.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top; if (dx || dy) moves.push([n, dx, dy]); }
       for (const [n, dx, dy] of moves) n.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 190, easing: 'cubic-bezier(.2,.8,.2,1)' });
       for (const n of fresh) n.animate([{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 170, easing: 'ease-out' });
     }
-    const sb = im && !im.ocr ? '' : semBar(nItems, (S.nl ? S.nl.rest : q).trim()), se = el.querySelector('.f-sem'); se.hidden = !sb; this.set(el, '.f-sem', sb);
+    const sb = im && !im.ocr ? '' : semBar(), se = el.querySelector('.f-sem'); se.hidden = !sb; this.set(el, '.f-sem', sb);
     fresh.forEach(hookThumbs); updateSend(); // the send button opens the first result: on only when there is one
-    const phone = narrow();
-    this.set(el, '.h-foot', `<span class="d-only">${S.hitSel >= 0 ? '<kbd>↑</kbd><kbd>↓</kbd> seç · <kbd>Enter</kbd> aç' : '<kbd>Enter</kbd> ilk sonucu aç · <kbd>↓</kbd> gez'} · <kbd>Tab</kbd> mod · <kbd>Esc</kbd> temizle</span>`
-      + (nItems ? `<button class="link-btn" data-lpin>${ic('pin', 'sm')}${phone ? 'Sabitle' : 'Aramayı sabitle'}</button><button class="link-btn" data-all>Sayfada gör</button>` : ''));
+    el.querySelector('.h-foot').hidden = nItems <= want.length; this.set(el, '.h-foot', nItems > want.length ? `<button class="link-btn" data-all>${nItems} kaydın hepsini gör</button>` : '');
   },
   tile(i) {
     const b = document.createElement('button'); b.type = 'button'; b.dataset.open = i.id;
@@ -2575,17 +2628,20 @@ async function aiAnswer() {
   } catch (e) { S.aiAns = null; toast('Hata: ' + e.message, 3200); }
   if (S.q === key) renderHits();
 }
-// the Ara window's line under the results: meaning search state, and with few results the two "look by meaning" buttons
-function semBar(n, q) {
-  const few = (n < 5 || !!S.loose) && q.length >= 3, ai = S.aiFind?.q === S.q ? S.aiFind : null, sem = S.semIds?.size || 0;
+// the two "look by meaning" buttons: behind "Daha fazla", or in sight when nothing was found
+function semBtns(q) {
+  const ai = S.aiFind?.q === S.q ? S.aiFind : null; if (q.length < 3) return '';
+  return (Sem.on() ? '' : `<button class="btn secondary sm" data-semon title="${esc(Sem.say())}">${ic('search', 'sm')}Anlamca da ara</button>`)
+    + `<button class="btn secondary sm" data-aifind${ai?.busy ? ' disabled' : ''}>${ic('spark', 'sm')}${ai?.busy ? `${aiName()} bakıyor…` : `${aiName()} ile ara`}</button>`;
+}
+// the Ara window's line under the results, only when there is something to say: meaning search is getting ready, this is a question
+function semBar() {
   // 105d: it reads like a question → offer Sor (the search still runs, nothing is forced)
   const ask = !Find.ans && window.NtsQuery && NtsQuery.intent(S.q) === 'ask' ? `<button class="btn secondary sm f-askq" data-mode="ask" title="Sor moduna geç (Tab)">${ic('spark', 'sm')}Soru gibi: ${aiTo()} sor</button>` : '';
   const st = Sem.st === 'load' ? `<span class="f-sem-st">${ic('spark', 'sm')}Anlam modeli iniyor %${Sem.p}</span>`
     : Sem.st === 'ready' && Sem.left ? `<span class="f-sem-st">${ic('spark', 'sm')}Anlam dizini ${Sem.done}/${Sem.done + Sem.left}</span>`
-    : sem ? `<span class="f-sem-st">${ic('spark', 'sm')}${sem} anlamca yakın</span>` : '';
-  const b = few ? (Sem.on() ? '' : `<button class="btn secondary sm" data-semon title="${esc(Sem.say())}">${ic('search', 'sm')}Anlamca da ara</button>`)
-    + `<button class="btn secondary sm" data-aifind${ai?.busy ? ' disabled' : ''}>${ic('spark', 'sm')}${ai?.busy ? `${aiName()} bakıyor…` : `${aiName()} ile ara`}</button>` : '';
-  return st || b || ask ? st + ask + b : '';
+    : '';
+  return st + ask;
 }
 // 103b: live search without redrawing the page: rows/tiles that don't match get a class and leave, the rest slide up (FLIP);
 // scroll, images and everything else stay. Only when a match is not on the page yet is the view drawn once (then narrowing is classes again)
@@ -2667,6 +2723,7 @@ function renderModes(dir = 0) {
 }
 function setMode(m) {
   if (!MODES.some(x => x[0] === m)) m = 'note';
+  if (m === 'ask' && Box.on()) { Box.force = 'ask'; m = 'note'; } // 175: the one box has no Sor mode, the button just says "Sor"
   const was = S.mode, inp = $('#input'); S.mode = m; try { localStorage.setItem('hn-mode', m); } catch { }
   const d = (MODES.findIndex(x => x[0] === m) - MODES.findIndex(x => x[0] === was) + 3) % 3;
   renderModes(was === m ? 0 : d === 2 ? -1 : 1); S.hitSel = -1; S.hitsOff = false;
@@ -2680,32 +2737,35 @@ const updateSend = () => {
   // 105e: in Ara with an empty box (or while listening) the mic takes the send button's place; 105f: "+" in Ara picks a picture to search with
   // 95a: in Not with an empty box the same mic records a voice note
   const vo = Voice.on, vn = !find && !ask && Voice.here() && !v && !S.attach.length;
-  const mic = $('#micBtn'), useMic = vo || vn || (!!Mic.SR && find && (!v || Mic.on)), lg = Mic.lang();
+  const mic = $('#micBtn'), useMic = vo || vn || (!!Mic.SR && find && (!v || Mic.on)), lg = Mic.cur();
   if (mic.hidden === useMic) { mic.hidden = !useMic; b.hidden = useMic; }
-  mic.classList.toggle('on', Mic.on || vo); mic.classList.toggle('rec', vo); const mt = vo ? 'Sesli notu kaydet' : vn ? 'Sesli not: basılı tut ya da dokun' : Mic.on ? 'Dinlemeyi durdur' : `Sesle ara (${MIC_L.find(x => x[0] === lg)[1]})`; if (mic.title !== mt) { mic.title = mt; mic.setAttribute('aria-label', mt); mic.setAttribute('aria-pressed', Mic.on || vo); }
+  mic.classList.toggle('on', Mic.on || vo); mic.classList.toggle('rec', vo); const mt = vo ? 'Sesli notu kaydet' : vn ? 'Sesli not: basılı tut ya da dokun' : Mic.on ? 'Dinlemeyi durdur' : 'Sesle ara'; if (mic.title !== mt) { mic.title = mt; mic.setAttribute('aria-label', mt); mic.setAttribute('aria-pressed', Mic.on || vo); }
+  const h = $('#cHint'), k0 = h.dataset.k, inp = $('#input'); $('#composer').classList.toggle('recording', vo && !inp.value); // the time and İptal stand where the text was
+  const ph = Mic.on ? 'Dinliyorum…' : (Box.on() && Box.ph()) || (ask ? 'Sor…' : find ? 'Ara…' : 'Not yaz…'); if (inp.placeholder !== ph) inp.placeholder = ph; // 136: short, only the current mode
   const fi = $('#fileInput'), cl = fi.closest('label'), ct = find ? 'Resimle ara' : 'Dosya ekle'; if (cl.title !== ct) { cl.title = ct; cl.setAttribute('aria-label', ct); fi.accept = find ? 'image/*' : ''; fi.multiple = !find; }
   b.disabled = find ? !Find.top.length : !ask && !v && !S.attach.length;
+  if (Box.send(v, vo || Mic.on)) return void (h.dataset.k !== k0 && fitBox()); // 175
   const icn = ask ? 'spark' : find ? 'search' : !S.attach.length && TODO_LINE.test(v) ? 'todo' : 'up'; // 118: the button says what Enter will do
-  const key = icn + phone;
+  const key = icn + phone + Box.on() + (S.view === 'askv');
   if (b.dataset.k !== key) {
     b.dataset.k = key; b.classList.toggle('ask', ask);
     b.innerHTML = ic(icn, 'sm'); b.classList.add('round'); // 136: the mode button already says "Sor"
     const lbl = ask ? aiTo() + ' sor' : find ? 'İlk sonucu aç' : icn === 'todo' ? 'Görev olarak kaydet' : 'Kaydet';
-    b.setAttribute('aria-label', lbl); b.title = lbl + ' (Enter) · Tab: sonraki mod';
+    b.setAttribute('aria-label', lbl); b.title = lbl + ' (Enter)' + (Box.on() ? '' : ' · Tab: sonraki mod');
     $('#composer').classList.toggle('ask-mode', ask); $('#composer').classList.toggle('find-mode', find);
-    $('#input').placeholder = ask ? 'Sor…' : find ? 'Ara…' : 'Not yaz…'; // 136: short, only the current mode
   }
   // Not mode: a chip "4 benzer kayıt" (so the same thing isn't saved twice) → Ara; on a phone (no Tab key) also the way to Sor
   // 136: the mode button already says the mode, so no "soruyorsun" line and no Tab/Esc key hints here
-  const h = $('#cHint'), n = S.mode === 'note' && v && !S.attach.length ? S.hits?.size || 0 : 0;
-  const tip = vo ? 'voice' + lg : Mic.on ? 'mic' + lg : S.mode !== 'note' || S.attach.length ? '' : [n ? 'sim' + n : '', isQuestion(v) ? 'ask' : ''].filter(Boolean).join(' ');
+  const n = S.mode === 'note' && v && !S.attach.length ? S.hits?.size || 0 : 0;
+  const tip = vo ? 'voice' : Mic.on ? 'mic' + lg + Mic.fixed : S.mode !== 'note' || S.attach.length ? '' : [n ? 'sim' + n : '', isQuestion(v) ? 'ask' : ''].filter(Boolean).join(' ');
   if (h.dataset.k !== tip) {
     h.dataset.k = tip; h.hidden = !tip;
-    const chips = MIC_L.map(([l, t]) => `<button data-mic="${l}" class="${l === lg ? 'on' : ''}" aria-pressed="${l === lg}" title="Konuşma dili">${t}</button>`).join('');
-    h.innerHTML = vo ? `<span class="mic-live rec" role="status"><i></i><span class="vl">Kaydediyorum</span> <b id="vTime">0:00</b></span>${chips}<button data-vx class="vx">İptal</button>` : Mic.on ? `<span class="mic-live" role="status"><i></i>Dinliyorum…</span>${MIC_L.map(([l, t]) => `<button data-mic="${l}" class="${l === lg ? 'on' : ''}" aria-pressed="${l === lg}" title="Konuşma dili">${t}</button>`).join('')}` : (n ? `<button data-mode="find" class="sim">${ic('search', 'sm')}${n} benzer kayıt</button>` : '') + (tip.includes('ask') ? `<button data-mode="ask">${ic('spark', 'sm')}${aiTo()} sor</button>` : '');
+    const nx = NtsLang.NAME[Mic.order[(Mic.n + 1) % Mic.order.length]], chip = () => `<button data-micn title="Dil: ${NtsLang.NAME[lg]}. Yanlışsa dokun: ${nx}" aria-label="Dil: ${NtsLang.NAME[lg]}. Yanlışsa dokun: ${nx}">${Mic.fixed ? '' : '<span class="muted">Otomatik ·</span> '}${NtsLang.NAME[lg]}</button><small>yanlışsa dokun</small>`;
+    h.innerHTML = vo ? `<span class="mic-live rec" role="status"><i></i><span class="vl">Kaydediyorum</span> <b id="vTime">0:00</b></span><button data-vx class="vx">İptal</button>` : Mic.on ? `<span class="sr" role="status">Dinliyorum…</span>${chip()}` : (n ? `<button data-mode="find" class="sim">${ic('search', 'sm')}<span>${n} benzer<span class="h-w"> kayıt</span></span></button>` : '') + (tip.includes('ask') ? `<button data-mode="ask" aria-label="${aiTo()} sor">${ic('spark', 'sm')}<span class="h-w">${aiTo()} sor</span><span class="h-n">Sor</span></button>` : '');
+    fitBox();
   }
 };
-const submitBox = () => { const v = $('#input').value; if (findMode()) return Find.open(Math.max(0, S.hitSel)); if (askMode()) { const q = v.trim(); q ? AI.ask(q) : AI.suggest(); } else save(); };
+const submitBox = () => { const v = $('#input').value; if (Box.submit(v)) return; if (findMode()) return Find.open(Math.max(0, S.hitSel)); if (askMode()) { const q = v.trim(); q ? AI.ask(q) : AI.suggest(); } else save(); };
 async function save() {
   const inp = $('#input'), text = inp.value.trim(), files = S.attach;
   if (!text && !files.length) return;
@@ -2723,7 +2783,17 @@ async function save() {
   render();
   if (r !== 'dup') { haptic(); toast(files.length ? `${files.length} dosya kaydedildi` : 'Kaydedildi', 1600, 'mark'); Motion.hop(); } // 142 m6-A
 }
-function autoGrow() { const t = $('#input'); t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight, innerHeight * .4) + 'px'; updateSend(); }
+const autoGrow = () => { updateSend(); fitBox(); Keep.draft.soon(); };
+// The box is one row: + · mode · text · what else there is (time and İptal, language, "3 benzer kayıt") · mic or send. Text that doesn't fit
+// beside the buttons gets the whole width above them (.tall) and keeps it until the box is empty, so the box doesn't jump while typing.
+function fitBox() {
+  const c = $('#composer').classList, t = $('#input'), h = $('#cHint'), over = () => !h.hidden && h.scrollWidth > h.clientWidth + 1, top = t.scrollTop;
+  t.style.height = 'auto'; h.classList.remove('tight');
+  if (!t.value) c.remove('tall');
+  else if (!c.contains('tall') && (t.scrollHeight > t.offsetHeight + 4 || (!h.hidden && (t.clientWidth < 150 || over())))) c.add('tall');
+  if (over()) h.classList.add('tight'); // short labels
+  t.style.height = Math.min(t.scrollHeight, Math.min(innerHeight, visualViewport?.height || 1e4) * .4) + 'px'; t.scrollTop = top;
+}
 
 // ---------- 94: native feel - the item window grows out of the tapped card and shrinks back; short haptic ticks ----------
 function reduced() { return document.documentElement.hasAttribute('data-rm') || matchMedia('(prefers-reduced-motion: reduce)').matches; } // 107k: the app's own switch too
@@ -2846,7 +2916,8 @@ const Morph = {
     const el = dlg._src && this.src(dlg._src); dlg._closing = true; dlg.classList.add('morph', 'shut');
     const to = el ? { transform: this.frames(dlg, el), opacity: 0 } : { transform: 'translateY(24px)', opacity: 0 };
     const a = dlg._shut = dlg.animate([{ transform: 'none', opacity: 1 }, to], { duration: el ? 200 : 160, easing: 'cubic-bezier(.4,0,.6,1)', fill: 'forwards' });
-    a.finished.catch(() => { }).finally(() => { if (dlg._shut !== a) return; dlg._shut = null; dlg._closing = false; dlg.close(); dlg.getAnimations().forEach(x => x.cancel()); dlg.classList.remove('morph', 'shut'); });
+    Promise.race([a.finished, new Promise(ok => setTimeout(ok, 420))]).catch(() => { }).finally(() => { if (dlg._shut !== a) return; // 219: a busy computer draws no frames, the window must still close
+      dlg._shut = null; dlg._closing = false; dlg.close(); dlg.getAnimations().forEach(x => x.cancel()); dlg.classList.remove('morph', 'shut'); });
   },
   revive(dlg) { // 102: opened again while it was shrinking away → stop the shrink, stay open (the old close must not shut the new window)
     const a = dlg._shut; if (!a) return; dlg._shut = null; dlg._closing = false; a.cancel(); dlg.classList.remove('shut');
@@ -2861,7 +2932,7 @@ const Native = {
   tips() {
     if (!matchMedia('(hover: hover) and (pointer: fine)').matches) return;
     const tip = this.tip = document.createElement('div'); tip.className = 'tip'; tip.setAttribute('role', 'tooltip'); tip.hidden = true; document.body.appendChild(tip);
-    let timer = 0, cur = null, lastHide = 0;
+    let timer = 0, cur = null, lastHide = 0, pressed = null;
     const adopt = el => { const t = el.getAttribute('title'); if (!t) return; el.removeAttribute('title'); el.dataset.ti = t;
       if (!el.hasAttribute('aria-label') && !el.textContent.trim()) el.setAttribute('aria-label', t); };
     const place = el => { const r = el.getBoundingClientRect(); tip.textContent = el.dataset.ti; tip.hidden = false; tip.classList.remove('in');
@@ -2874,6 +2945,7 @@ const Native = {
     document.addEventListener('pointerover', e => {
       const el = e.target.closest?.('[title],[data-ti]'); if (el?.hasAttribute('title')) adopt(el);
       if (!el?.dataset.ti || el.closest('.rail,.rail-tab')) { if (cur && !cur.contains(e.target)) hide(); return; } // the rail has its own side tips
+      if (el === pressed) return; pressed = null;
       if (el !== cur) { const wasUp = !tip.hidden; hide(); show(el, wasUp); }
     });
     // 142 m5-B: the little arrow follows the pointer inside the button and the bubble leans a few px toward it
@@ -2882,7 +2954,7 @@ const Native = {
       tip.style.translate = lean.toFixed(1) + 'px 0'; tip.style.setProperty('--ax', Math.round(Math.max(10, Math.min(w - 10, e.clientX - x0))) + 'px'); }, { passive: true });
     document.addEventListener('focusin', e => { const el = e.target.closest?.('[title],[data-ti]'); if (!el || !el.matches(':focus-visible')) return; if (el.hasAttribute('title')) adopt(el); if (el.dataset.ti && !el.closest('.rail,.rail-tab')) show(el, true); });
     document.addEventListener('focusout', () => { if (!cur?.matches(':hover')) hide(); });
-    for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, hide, { capture: true, passive: true });
+    for (const ev of ['pointerdown', 'keydown', 'wheel']) addEventListener(ev, e => { hide(); if (ev === 'pointerdown') { pressed = e.target.closest?.('[title],[data-ti]') || null; lastHide = 0; } }, { capture: true, passive: true });
     addEventListener('scroll', hide, true);
   },
   // Phone sheets: a grab bar on top; pull the sheet down (from the bar, or anywhere once its content is scrolled to the top) and let go
@@ -2972,6 +3044,7 @@ const Cmd = {
       ['mig', 'layers', 'Başka uygulamadan taşı…', 'import google keep apple notes notion evernote telegram enex taşı', later(() => Mig.open())],
       ['organize', 'spark', 'Yapay zekâ ile düzenle', 'organize ai tidy', async () => { if (await AI.health()) { AI.process(); toast(aiName() + ' düzenliyor', 2000, 'spark'); } else toast(claudeOff(), 3000, 'cpu'); }],
       ['tags', 'hash', 'Etiketleri toparla', 'clean tags merge', () => AI.cleanTags()],
+      ['autotag', 'hash', 'Etiketsiz kayıtlar', 'untagged auto tag konu', () => openSettings('autotag')],
       ['tour', 'eye', 'Tanıtımı yeniden göster', 'tour onboarding help yardım', later(() => Tour.start())],
     ].filter(c => c[6] === undefined || c[6]).map(([id, icn, label, kw, run, key]) => ({ id, icn, label, kw, run, key: key ? key.split(' ').map(k => `<kbd>${k}</kbd>`).join('') : '', grp: 'Komutlar' }));
   },
@@ -3157,6 +3230,7 @@ const Menu155 = {
 function openItem(id) {
   const i = byId(id); if (!i) return; Peek.hide?.(); markSeen(i); Opens.bump(id); Tidy.touch(id);
   const dlg = $('#sheet'), k = fileKind(i), rel = relatedOf(i);
+  if (!dlg.open) dlg._at = performance.now();
   if (!dlg.open || dlg.dataset.id !== id) S.tagOpen = false; // 155: the "+" panel starts closed on every newly opened item
   dlg.dataset.id = id;
   const yt = ytId(i), emb = !yt && Rich.embed(i), media = yt || emb || i.type === 'file' || (i.type === 'link' && i.meta?.image); // 106a: Vimeo / Spotify / map play here too
@@ -3197,18 +3271,19 @@ function openItem(id) {
     ${window.NtsDedup?.savesLine(i) ? `<div class="d-saves" title="${esc(i.saves.map(x => F_DMY.format(x.ts) + (x.src === 'whatsapp' ? ' · WhatsApp' + (x.chat ? ': ' + x.chat : '') : '')).join('\n'))}">${ic('copy', 'sm')}<span>${esc(NtsDedup.savesLine(i))}</span></div>` : ''}
     ${i.ocr ? `<details class="d-ocr"><summary>${ic('text', 'sm')}${fileKind(i) === 'pdf' ? 'Sayfadaki yazı' : 'Resimdeki yazı'}<button class="link-btn" data-act="copyocr">Kopyala</button></summary><pre>${esc(i.ocr)}</pre></details>` : ''}
     ${DateAsk.html(i)}
-    <div class="d-text" data-ed${isNote || i.text ? '' : ' hidden'}></div>
+    <div class="d-text" data-ed${isNote || i.text ? '' : ' hidden'}></div>${Voice.langRow(i)}
     ${isNote || i.text ? '' : `<button class="d-addnote" data-act="addnote">${ic('plus', 'sm')}<span>Not ekle…</span></button>`}
     ${tagRowHtml(i)}
+    <div id="mgBox" class="mg-box"></div>
     ${rel.length ? `<div class="field-label">Bağlantılı · ${rel.length}</div><div class="rel-chips">${rel.slice(0, 12).map(r => { const rk = fileKind(r);
       return `<button class="rel-chip" data-rel="${r.id}" title="${esc(titleOf(r))}"><span class="${r.type}-c">${ic(rk === 'text' ? 'note' : rk, 'sm')}</span><span class="t">${esc(titleOf(r))}</span></button>`; }).join('')}</div>` : ''}
     ${Read.readable(i) ? `<button class="d-quiet" data-act="read">${ic('book', 'sm')}<span>${i.type !== 'link' ? 'Okuma sayfasında aç' : i.read ? `Oku · ${Reader.minutes(i)} dk` : 'Okunur kopyasını al ve oku'}</span></button>` : ''}
-    ${(i.highlights || []).length ? `<div class="field-label">İşaretlediklerin · ${i.highlights.length}</div><div class="hl-list">${i.highlights.map(h => `<blockquote>${esc(h.text)}</blockquote>`).join('')}</div>` : ''}
+    ${(i.highlights || []).length ? `<div class="field-label">İşaretlediklerin · ${i.highlights.length}</div><div class="hl-list">${i.highlights.map(h => `<blockquote dir="auto">${esc(h.text)}</blockquote>`).join('')}</div>` : ''}
     <hr class="d-hr"><p class="d-arch">${ic(onB ? 'board' : 'inbox', 'sm')}${chatN ? `<span dir="auto">${esc(chatN)} sohbetinden</span><span class="d-dot" aria-hidden="true">·</span>` : ''}<span>${onB ? 'Panoda' : 'Arşivde'}</span>${onB ? '' : `<span class="d-dot" aria-hidden="true">·</span><button class="d-tob" data-act="toboard" title="Listede, galeride ve aramada var; panoda da görünsün">Panoya koy</button>`}</p>
     <div id="simBox" class="sim"></div>
     </div>${media ? '</div>' : ''}
   </div>`;
-  simFill(i, dlg.querySelector('#simBox'));
+  simFill(i, dlg.querySelector('#simBox')); NtsMerge.fill(i, dlg.querySelector('#mgBox'));
   hookThumbs(dlg);
   dlg._ed?.destroy(); // 106b: the note is a rich editor, stored as Markdown
   const ned = dlg._ed = Ed.mount(dlg.querySelector('[data-ed]'), i.text || '', { placeholder: i.type === 'note' ? 'Yaz ya da "/" ile blok ekle…' : 'Bir şey ekle… ("/" ile blok)', onImage: f => noteImage(i, f) });
@@ -3217,22 +3292,23 @@ function openItem(id) {
   const ed0 = ned.value, ta = dlg.querySelector('.d-title'), ti0 = ta.value; // same for the title: "metin " shown, "metin" read back
   const fit = () => { ta.style.height = 'auto'; ta.style.height = ta.scrollHeight + 'px'; };
   ta.addEventListener('input', fit);
-  const commit = async () => {
+  const commit = async quiet => { // quiet (219): saved while you write; the page behind is redrawn when the window closes
     const cur = byId(i.id); if (!cur || cur.deleted) return;
     const title = ta.value.trim().replace(/\n/g, ' '), text = ned.value;
     const ch = {};
     if (title && ta.value !== ti0 && title !== titleOf(cur)) { ch.title = title; ch.userTitle = true; }
     if (text !== ed0 && text !== (cur.text || '')) ch.text = text;
-    const nt = (dlg.querySelector('.tag-in')?.value || '').trim().replace(/^#/, '').toLowerCase();
+    const nt = quiet === true ? '' : (dlg.querySelector('.tag-in')?.value || '').trim().replace(/^#/, '').toLowerCase();
     if (nt) ch.tags = [...new Set([...(cur.tags || []), nt])];
-    if (Object.keys(ch).length) await upsert([{ ...cur, ...ch }]);
+    if (Object.keys(ch).length) { if (quiet === true) Keep.stale = true; const k = Keep.late.set(i.id, ch); await upsert([{ ...cur, ...ch }], { quiet: quiet === true }); Keep.late.done(k); }
   };
-  dlg._commit = commit;
+  dlg._commit = commit; dlg.dataset.vid = i.id;
   dlg.onclick = async e => {
     const act = e.target.closest('[data-act]')?.dataset.act, row = e.target.closest('.item'), menu = dlg.querySelector('.d-menu');
     if (act === 'more') return Menu155.toggle(dlg);
     if (menu && !menu.hidden) { Menu155.close(dlg, act ? false : true); if (!act && !e.target.closest('a')) return; }
     if (act === 'addnote') { e.target.closest('[data-act]').remove(); const h = dlg.querySelector('[data-ed]'); h.hidden = false; ned.focus(); return; }
+    if (e.target === dlg && e.timeStamp - dlg._at < 650) return; // 217: the second click of a double click on a card used to close the window it had just opened
     if (e.target === dlg || act === 'close') { await commit(); Morph.close(dlg); }
     else if (act === 'star') { await commit(); await toggleStar(i.id); openItem(i.id); }
     else if (act === 'del') { Morph.close(dlg); await removeItem(i); }
@@ -3241,12 +3317,13 @@ function openItem(id) {
     else if (act === 'explain') { await commit(); AI.explain(i.id); }
     else if (act === 'download') itemAction('download', i.id);
     else if (act === 'copy') { await commit(); copyItem(byId(i.id)); }
-    else if (e.target.closest('[data-untag]')) { const t = e.target.closest('[data-untag]').dataset.untag; await upsert([{ ...byId(i.id), tags: byId(i.id).tags.filter(x => x !== t) }]); openItem(i.id); }
+    else if (e.target.closest('[data-untag]')) { const t = e.target.closest('[data-untag]').dataset.untag; await upsert([NtsAutoTag.hand({ ...byId(i.id), tags: byId(i.id).tags.filter(x => x !== t) })]); openItem(i.id); }
     else if (act === 'read') { await commit(); Reader.open(i.id); }
-    else if (act === 'toboard') { await upsert([{ ...byId(i.id), onBoard: true }]); toast('Panoya kondu', 2000, 'board', { label: 'Panoya git', fn: () => { $('#sheet').close(); setView('board'); } }); openItem(i.id); }
+    else if (act === 'toboard') { await upsert([{ ...byId(i.id), onBoard: true }]); toast('Panoya kondu', 2000, 'board', { label: 'Panoya git', fn: () => { $('#sheet').close(); Board.cams.clear(); setView('board'); } }); openItem(i.id); }
     else if (e.target.closest('[data-kid]')) { await commit(); openItem(e.target.closest('[data-kid]').dataset.kid); }
     else if (act === 'datetodo') { await commit(); await DateAsk.make(i.id); openItem(i.id); }
     else if (act === 'datenot') { await commit(); await upsert([{ ...byId(i.id), noDateAsk: true }]); openItem(i.id); }
+    else if (e.target.closest('[data-vlang]')) { await commit(); Voice.again(i.id, e.target.closest('[data-vlang]').dataset.vlang); }
     else if (act === 'copyocr') { e.preventDefault(); copyText(byId(i.id).ocr || ''); }
     else if (act === 'tagfold') { await commit(); S.tagOpen = !S.tagOpen; S.tagFocus = S.tagOpen; openItem(i.id); }
     else if (act === 'mktodo') { await commit(); const c = byId(i.id); await upsert([{ ...c, noTodo: false, todo: { text: titleOf(c), done: false, user: true } }]); openItem(i.id); }
@@ -3597,20 +3674,20 @@ const Docs = {
       if (/^```/.test(l)) { if (code) { out.push(`<pre>${buf.join('\n')}</pre>`); buf = []; code = false; } else { flush(); code = true; } continue; }
       if (code) { buf.push(l); continue; }
       let m;
-      if ((m = l.match(/^(#{1,6})\s+(.*)/))) { flush(); const n = Math.min(4, m[1].length + 1); out.push(`<h${n}>${inl(m[2])}</h${n}>`); }
-      else if ((m = l.match(/^\s*[-*+]\s+(\[[ xX]\]\s+)?(.*)/))) { if (list !== 'ul') { flush(); out.push('<ul>'); list = 'ul'; } out.push(m[1] ? `<li class="md-todo${/x/i.test(m[1]) ? ' on' : ''}"><span class="ck" aria-hidden="true"></span>${inl(m[2])}</li>` : `<li>${inl(m[2])}</li>`); } // 106b: the same boxes as the editor
-      else if ((m = l.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== 'ol') { flush(); out.push('<ol>'); list = 'ol'; } out.push(`<li>${inl(m[1])}</li>`); }
-      else if ((m = l.match(/^&gt;\s?(.*)/))) { flush(); out.push(`<blockquote>${inl(m[1])}</blockquote>`); }
+      if ((m = l.match(/^(#{1,6})\s+(.*)/))) { flush(); const n = Math.min(4, m[1].length + 1); out.push(`<h${n} dir="auto">${inl(m[2])}</h${n}>`); }
+      else if ((m = l.match(/^\s*[-*+]\s+(\[[ xX]\]\s+)?(.*)/))) { if (list !== 'ul') { flush(); out.push('<ul dir="auto">'); list = 'ul'; } out.push(m[1] ? `<li class="md-todo${/x/i.test(m[1]) ? ' on' : ''}"><span class="ck" aria-hidden="true"></span>${inl(m[2])}</li>` : `<li>${inl(m[2])}</li>`); } // 106b: the same boxes as the editor
+      else if ((m = l.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== 'ol') { flush(); out.push('<ol dir="auto">'); list = 'ol'; } out.push(`<li>${inl(m[1])}</li>`); }
+      else if ((m = l.match(/^&gt;\s?(.*)/))) { flush(); out.push(`<blockquote dir="auto">${inl(m[1])}</blockquote>`); }
       else if (/^\|.*\|\s*$/.test(l) && /^\|?\s*:?-{2,}/.test(L[k + 1] || '')) {
         flush(); const cells = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => inl(c.trim()));
-        let h = `<div class="tbl-wrap"><table><tr>${cells(l).map(c => `<th>${c}</th>`).join('')}</tr>`; k++;
+        let h = `<div class="tbl-wrap"><table dir="auto"><tr>${cells(l).map(c => `<th>${c}</th>`).join('')}</tr>`; k++;
         while (/^\|.*\|\s*$/.test(L[k + 1] || '')) h += `<tr>${cells(L[++k]).map(c => `<td>${c}</td>`).join('')}</tr>`;
         out.push(h + '</table></div>');
       }
       else if (/^(-{3,}|\*{3,})$/.test(l.trim())) { flush(); out.push('<hr>'); }
       else if (!l.trim()) flush();
       else if ((m = l.match(/^!\[([^\]]*)\]\(((?:https?:|nts:)[^)\s]+)\)\s*$/))) { flush(); out.push(`<img class="md-img" alt="${m[1]}" data-src="${m[2]}"${m[2].startsWith('nts:') ? '' : ` src="${m[2]}" referrerpolicy="no-referrer"`}>`); }
-      else { flush(); out.push(`<p>${inl(l)}</p>`); }
+      else { flush(); out.push(`<p dir="auto">${inl(l)}</p>`); }
     }
     if (code) out.push(`<pre>${buf.join('\n')}</pre>`); flush();
     return out.join('');
@@ -3671,7 +3748,7 @@ const Read = {
         <div class="rp-sugg">${['Kısaca özetle', 'Ana fikir ne?', 'Benim için neden önemli olabilir?'].map(q => `<button class="lchip" data-rq="${q}">${q}</button>`).join('')}</div>
         ${a ? `<div class="rp-ans">${a.busy ? '<div class="skel" style="width:90%"></div><div class="skel" style="width:70%"></div><div class="skel" style="width:50%"></div>' : `<div class="a-q">${esc(a.q)}</div>${esc(a.text).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')}`}</div>` : ''}
         <div class="field-label">İşaretlediklerin · ${hs.length}</div>
-        ${hs.length ? hs.map(h => `<blockquote data-goto="${h.id}">${esc(h.text)}<button class="link-btn" data-hrm="${h.id}">Kaldır</button></blockquote>`).join('') : '<p class="hint">Henüz yok.</p>'}
+        ${hs.length ? hs.map(h => `<blockquote dir="auto" data-goto="${h.id}">${esc(h.text)}<button class="link-btn" data-hrm="${h.id}">Kaldır</button></blockquote>`).join('') : '<p class="hint">Henüz yok.</p>'}
       </aside>` : ''}</div>`;
     Ed.hydrate(d); const f = d.querySelector('.rp-file'); if (f) Docs.can(i) || fileKind(i) !== 'pdf' ? showPreview(i, f) : this.pdf(i, f);
   },
@@ -3686,7 +3763,7 @@ const Read = {
     const i = byId(this.id); if (!q.trim()) return;
     if (!S.bridgeOk && !(await AI.health())) { this.answers[i.id] = { q, text: claudeOff() }; return this.draw(); }
     this.answers[i.id] = { q, busy: true }; this.draw();
-    try { const r = await AI.call('/ask', { question: `Kaynak id=${i.id} hakkında: ${q}. Kısa ve Türkçe cevap ver.`, items: AI.pick(q, [i]) }); this.answers[i.id] = { q, text: r.answer }; }
+    try { const r = await AI.call('/ask', { question: `Kaynak id=${i.id} hakkında: ${q}\nKısa cevap ver, sorunun yazıldığı dilde.`, items: AI.pick(q, [i]) }); this.answers[i.id] = { q, text: r.answer }; }
     catch (e) { this.answers[i.id] = { q, text: 'Hata: ' + e.message }; }
     if (this.id === i.id) this.draw();
   },
@@ -3738,6 +3815,7 @@ const Read = {
 const Remind = {
   seen() { try { return new Set(JSON.parse(localStorage.getItem('hn-reminded') || '[]')); } catch { return new Set(); } },
   async ask() { // ask once, when the first task gets a time
+    if (Easy.on && !Easy.nav()) return; // 173: no permission window in the first 30 seconds; the next reminder asks
     if (!('Notification' in window) || Notification.permission !== 'default' || this.asked) return; this.asked = true;
     try { await Notification.requestPermission(); } catch { }
   },
@@ -3880,7 +3958,7 @@ const Busy = {
   jobs: new Map(), n: 0,
   label(path, body) {
     const k = path.split('?')[0];
-    if (k === '/organize') { const n = body?.items?.length || 0; return n > 1 ? `${n} kaydı düzenliyor` : 'yeni kaydı düzenliyor'; }
+    if (k === '/organize') { const n = body?.items?.length || 0; return body?.auto ? `${n} etiketsiz kayda konu buluyor` : n > 1 ? `${n} kaydı düzenliyor` : 'yeni kaydı düzenliyor'; }
     if (k === '/ask') return /^Kayıt id=/.test(body?.question || '') ? 'kaydı inceliyor' : 'soruna bakıyor';
     if (k === '/article') return 'okunur kopya alıyor';
     if (k === '/tags') return 'konuları topluyor';
@@ -3889,6 +3967,7 @@ const Busy = {
     if (k === '/ocr') return 'resimlerdeki yazıyı okuyor';
     if (k === '/transcribe') return 'sesli notu yazıya döküyor'; // 95a
     if (k === '/brief') return 'sabah özetini yazıyor'; // 95b
+    if (k === '/merge') return 'notlarına bakıyor'; // 202
     return null; // health, inbox, snapshot, meta: not Claude
   },
   start(label) { const id = ++this.n; this.jobs.set(id, label); this.draw(); return id; },
@@ -4195,8 +4274,6 @@ function aiName() { return AIS[aiKey()][0]; }
 function aiTo() { return AIS[aiKey()][1]; } // "Claude'a sor"
 function aiOf() { return AIS[aiKey()][2]; } // "Claude'un özeti"
 const AiPick = {
-  asked() { try { return !!localStorage.getItem('hn-ai'); } catch { return true; } },
-  maybe(then) { if (this.asked()) return then?.(); setTimeout(() => { if (document.querySelector('dialog[open]') || $('#lock:not([hidden])')) return then?.(); this.open(then); }, 700); },
   open(then) {
     let d = $('#aipick');
     if (!d) {
@@ -4270,12 +4347,12 @@ const Wipe = {
         try { await Cloud.req(`/rest/v1/nts_heavy?user_id=eq.${uid}`, del); } catch { } // the table may not exist
         await Cloud.req(`/rest/v1/nts_items?user_id=eq.${uid}`, del);
       }
-      msg.textContent = 'Bu cihaz temizleniyor…';
+      msg.textContent = 'Bu cihaz temizleniyor…'; const ez = Easy.on;
       if (Cloud.on()) await Cloud.signOut();
       clearTimeout(Cloud._t); S.items = [];
       for (const st of ['items', 'files', 'kv']) await DB.clear(st);
       try { for (const k of await caches.keys()) await caches.delete(k); } catch { }
-      try { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('hn-tour', '1'); localStorage.setItem('hn-ai', '1'); } catch { } // no tour / AI question again right after
+      try { localStorage.clear(); sessionStorage.clear(); localStorage.setItem('hn-tour', '1'); localStorage.setItem('hn-ai', '1'); if (ez) localStorage.setItem('hn-easy', JSON.stringify({ on: 1, auto: 1, t: now(), step: 'new', open: [] })); } catch { } // no tour / AI question again right after
       msg.textContent = 'Silindi. Yeniden açılıyor…'; setTimeout(() => location.replace(location.pathname), 700);
     } catch (e) { this.busy = false; msg.textContent = 'Silinemedi: ' + e.message + '. Bu cihazdakilere dokunulmadı.'; this.check(); }
   },
@@ -4310,7 +4387,7 @@ const ViewHide = {
   arm() { clearTimeout(this.t); this.t = setTimeout(() => this.hide(), this.ms); },
   hide() {
     const hc = this.el; if (!hc || this.over || hc.querySelector(':focus-visible')) return; // a tap leaves focus on the button: only keyboard focus keeps it
-    if (document.querySelector('.tour')) return this.arm(); // the tour points at it
+    if (document.querySelector('.tour') || Easy.on) return this.arm(); // the tour points at it; a new user still needs to see the tabs (174)
     hc.classList.add('vs-hid');
   },
 };
@@ -4354,6 +4431,11 @@ const G_SVG = '<svg class="i" viewBox="0 0 24 24"><path d="M21.6 12.2c0-.7-.1-1.
 const Tour = {
   steps() {
     const phone = innerWidth < 900;
+    if (Box.on()) return [ // 174 / 175: the plain screen has less to explain
+      ['#composer', 'Tek kutu', 'Yaz, link ya da resim yapıştır, <b>Enter</b> kaydeder. Soru yazarsan sorar, kısa bir kelime yazarsan arar; düğmede ne yapacağı yazar, yanlışsa altındakine dokun.'],
+      [phone && $('#tabs:not([hidden])') ? '#tabs' : '#viewSwitch', 'Görünümler', Easy.on ? '<b>Akış</b> attıkların, <b>Sor</b> cevaplar, <b>Pano</b> serbest masa. Fotoğraf ve görev geldikçe yeni sekmeler açılır.' : 'Pano, liste, galeri, takvim: aynı kayıtlar, dört görünüm.'],
+      ['#settingsBtn', 'Ayarlar', Cloud.on() ? 'Girişlisin: telefon ve bilgisayar aynı kayıtları görür.' : 'Google ile girersen telefon ve bilgisayar aynı kayıtları görür. Yoksa kayıtlar yalnız bu cihazda durur.'],
+    ];
     return [
       ['#composer', 'Tek kutu, üç mod', 'Solda modu seç' + (phone ? ' (simgeye dokun)' : ', <b>Tab</b> ile değiştir') + '. <b>Not</b>: yaz, link ya da resim yapıştır, <b>Enter</b> kaydeder. <b>Ara</b>: yazdıkça sayfa süzülür, Enter ilk sonucu açar (başa <b>/</b> yaz).'],
       ['#composer', '' + aiTo() + ' sor', '<b>Sor</b> modunda (başa <b>?</b> yaz) sor: "geçen hafta kaydettiğim PDF neydi?" ' + aiName() + ' kayıtlarını da kendisi düzenler.'],
@@ -4632,8 +4714,9 @@ const Tidy = {
     const dups = [...NtsDedup.groups(S.items, PH.m), ...NtsDedup.noteGroups(S.items)].filter(g => !sk.has('d:' + g.ids.join(',')));
     const dead = live.filter(i => i.type === 'link' && i.dead && !i.parent && !sk.has('x:' + i.id)).sort((a, b) => b.ts - a.ts);
     const old = live.filter(i => this.oldOf(i) && !sk.has('o:' + i.id)).sort((a, b) => this.last(a) - this.last(b));
-    this.n = dups.length + dead.length + (old.length >= 5 ? 1 : 0); // a pile of old things counts as one suggestion
-    return { dups, dead, old };
+    const topics = NtsMerge.left(); // 202: notes about the same thing
+    this.n = dups.length + dead.length + topics.length + (old.length >= 5 ? 1 : 0); // a pile of old things counts as one suggestion
+    return { dups, dead, old, topics };
   },
   touch(id) { // when an item was last opened (synced, at most once a week per item)
     const i = byId(id); if (!i || (i.openedAt && now() - i.openedAt < 7 * 864e5)) return;
@@ -4659,8 +4742,8 @@ const Tidy = {
   },
   boot() {
     this.check(); setInterval(() => this.check(), 30 * 60e3);
-    setTimeout(() => { // once a week, only when there is something real
-      this.scan(); const d = new Date(), wk = `${d.getFullYear()}-${Math.floor((d - new Date(d.getFullYear(), 0, 1)) / 6048e5)}`;
+    setTimeout(async () => { // once a week, only when there is something real
+      await NtsMerge.warm(); this.scan(); const d = new Date(), wk = `${d.getFullYear()}-${Math.floor((d - new Date(d.getFullYear(), 0, 1)) / 6048e5)}`;
       renderChrome();
       try { if (this.n < 3 || localStorage.getItem('hn-tidy-week') === wk) return; localStorage.setItem('hn-tidy-week', wk); } catch { return; }
       if (document.querySelector('dialog[open]')) return;
@@ -4679,7 +4762,7 @@ const Tidy = {
         const o = e.target.closest('[data-topen]'); if (o) { d.close(); openItem(o.dataset.topen); }
       });
     }
-    this.changed = false; this.last1 = null; this.draw(); Back.open(d);
+    this.changed = false; this.last1 = null; this.draw(); Back.open(d); NtsMerge.warm().then(() => { if (d.open) this.draw(); });
   },
   row(i, sub, acts, k) {
     return `<div class="td-row" data-k="${esc(k)}"><button class="td-go" data-topen="${i.id}">${hasVisual(i) ? thumbBox(i, 'thumb td-th') : `<span class="td-ic ${i.type}-c">${leadOf(i)}</span>`}
@@ -4687,10 +4770,11 @@ const Tidy = {
       <span class="td-acts">${acts.map(([a, l, cls]) => `<button class="btn sm ${cls || 'ghost'}" data-ta="${a}" data-k="${esc(k)}">${l}</button>`).join('')}</span></div>`;
   },
   draw() {
-    const d = $('#tidy'); if (!d) return; const { dups, dead, old } = this.scan(), more = (n, l) => n > l ? `<p class="hint td-more">…ve ${n - l} tane daha</p>` : '';
+    const d = $('#tidy'); if (!d) return; const { dups, dead, old, topics } = this.scan(), more = (n, l) => n > l ? `<p class="hint td-more">…ve ${n - l} tane daha</p>` : '';
     const KIND = { link: 'aynı link', file: 'aynı dosya', photo: 'benzer foto', note: 'aynı not' };
     const sec = (icn, h, n, body, extra = '') => n ? `<section class="td-sec"><h3>${ic(icn, 'sm')}<span>${h}</span><span class="td-n">${n}</span>${extra}</h3>${body}</section>` : '';
     const body = sec('copy', 'Kopyalar', dups.length, dups.slice(0, 20).map(g => { const [k, ...c] = g.ids.map(byId); return k ? this.row(k, `${c.length + 1} kez · ${KIND[g.kind]} · ilk ${esc(fmtDay(dayKey(Math.min(k.ts, ...c.map(x => x.ts)))))}`, [['merge', 'Birleştir', 'primary'], ['skip', 'Kalsın']], 'd:' + g.ids.join(',')) : ''; }).join('') + more(dups.length, 20))
+      + sec('layers', 'Aynı konudaki notlar', topics.length, topics.slice(0, 20).map(g => NtsMerge.row(g)).join('') + more(topics.length, 20))
       + sec('link', 'Açılmayan linkler', dead.length, dead.slice(0, 20).map(i => this.row(i, `${esc(domain(i.url))} · artık açılmıyor`, [['del', 'Sil', 'danger'], ['skip', 'Kalsın']], 'x:' + i.id)).join('') + more(dead.length, 20))
       + sec('inbox', 'Aylardır açılmadı', old.length, old.slice(0, 20).map(i => this.row(i, `son ${esc(fmtDay(dayKey(this.last(i))))}`, [['arch', 'Arşivle'], ['skip', 'Kalsın']], 'o:' + i.id)).join('') + more(old.length, 20),
         old.length > 1 ? `<button class="link-btn td-all" data-ta="archall" data-k="">Hepsini arşivle</button>` : '');
@@ -4706,6 +4790,7 @@ const Tidy = {
     try {
       const { dups, dead, old } = this.scan(); let before = [], upd = [], msg = '';
       if (a === 'skip') { this.skip(k); return this.draw(); }
+      if (a === 'topic') return void NtsMerge.look(k);
       if (a === 'merge') { const g = dups.find(g => 'd:' + g.ids.join(',') === k); const [kp, ...c] = (g?.ids || []).map(byId).filter(Boolean); if (!kp || !c.length) return;
         before = [kp, ...c].map(x => ({ ...x })); const r = NtsDedup.merge(kp, c, now()); upd = [r.keep, ...r.gone]; msg = `${c.length} kopya birleşti`; }
       if (a === 'del') { const i = dead.find(i => 'x:' + i.id === k); if (!i) return; before = [{ ...i }]; upd = [{ ...i, deleted: true, deletedAt: now() }]; msg = 'Çöp kutusuna gitti'; }
@@ -4973,9 +5058,9 @@ const Sel = {
     if (a === 'all') { const t = this.tiles(); if (this.ids.size === t.length) this.ids.clear(); else t.forEach(x => this.ids.add(x.dataset.id)); return this.paint(); }
     const list = this.picked(); if (!list.length) return;
     if (a === 'del') {
-      const old = list.map(i => ({ ...i })); S.undo = null; haptic(14); this.clear();
+      const old = list.map(i => ({ ...i })); S.undo = { id: '', many: old, _at: now() }; haptic(14); this.clear();
       await upsert(list.map(i => ({ ...i, deleted: true, deletedAt: now() })));
-      toast(`${old.length} kayıt çöp kutusuna taşındı`, 6000, 'trash', { label: 'Geri al', fn: async () => { await upsert(old.map(i => ({ ...i, deleted: false, deletedAt: undefined }))); toast('Geri alındı', 1800, 'check'); } });
+      toast(`${old.length} kayıt çöp kutusuna taşındı`, 6000, 'trash', { label: 'Geri al', fn: async () => { S.undo = null; await upsert(old.map(i => ({ ...i, deleted: false, deletedAt: undefined }))); toast('Geri alındı', 1800, 'check'); } });
       return;
     }
     if (this.pop && !this.pop.hidden && this.pop._a === a) return this.hidePop();
@@ -5015,7 +5100,7 @@ const Sel = {
     const list = this.picked(); this.hidePop();
     if (S.view !== 'board') Motion.eat(list.map(i => document.querySelector(`.gallery [data-id="${CSS.escape(i.id)}"],#list [data-id="${CSS.escape(i.id)}"]`)), $('#viewSwitch [data-view="board"]'), list.length); // 142 m3-C
     await upsert(list.map(i => n ? { ...i, boards: [...new Set([...(i.boards || []), n])] } : { ...i, onBoard: true }));
-    toast(`${list.length} kayıt ${n ? `“${n}” panosuna` : 'panoya'} kondu`, 3000, 'board', { label: 'Panoya git', fn: () => { this.clear(); if (n) S.board = n; setView('board'); } });
+    toast(`${list.length} kayıt ${n ? `“${n}” panosuna` : 'panoya'} kondu`, 3000, 'board', { label: 'Panoya git', fn: () => { this.clear(); if (n) S.board = n; Board.cams.clear(); setView('board'); } });
     this.paint();
   },
   init() {
@@ -5100,24 +5185,24 @@ const Link = {
     Object.assign(f.style, { left: b.x1 - 8 + 'px', top: b.y1 - 8 + 'px', width: b.x2 - b.x1 + 16 + 'px', height: b.y2 - b.y1 + 16 + 'px' }); f.hidden = false;
   },
   async del() {
-    const list = this.items(); if (!list.length) return; const old = list.map(i => ({ ...i })); S.undo = null; haptic(14); this.end();
+    const list = this.items(); if (!list.length) return; const old = list.map(i => ({ ...i })); S.undo = { id: '', many: old, _at: now() }; haptic(14); this.end();
     for (const i of list) document.querySelector(`[data-did="${i.id}"]`)?.remove();
     await upsert(list.map(i => ({ ...i, deleted: true, deletedAt: now() })));
-    toast(`${old.length} öğe silindi`, 6000, 'trash', { label: 'Geri al', fn: async () => { await upsert(old.map(i => ({ ...i, deleted: false, deletedAt: undefined }))); toast('Geri alındı', 1800, 'check'); } });
+    toast(`${old.length} öğe silindi`, 6000, 'trash', { label: 'Geri al', fn: async () => { S.undo = null; await upsert(old.map(i => ({ ...i, deleted: false, deletedAt: undefined }))); toast('Geri alındı', 1800, 'check'); } });
   },
   // Hizala: left edges, top edges, or a neat grid in reading order; one undo puts every card back
   async align(kind) {
     const ids = [...this.sel].filter(id => Board.M?.has(id)); if (ids.length < 2) return;
-    const rs = ids.map(id => ({ id, ...this.rect(id) })), i0 = ids.map(byId), before = i0.map(i => ({ id: i.id, pos: posOf(i) }));
+    const rs = ids.map(id => ({ id, ...this.rect(id) })), i0 = ids.map(byId), before = i0.map(i => ({ id: i.id, k: posKey(), p: posOf(i) }));
     const x1 = Math.min(...rs.map(r => r.x)), y1 = Math.min(...rs.map(r => r.y)), at = new Map();
     if (kind === 'left') { let y = y1; for (const r of rs.slice().sort((a, b) => a.y - b.y)) { at.set(r.id, { x: x1, y }); y += r.h + 24; } }
     else if (kind === 'top') { let x = x1; for (const r of rs.slice().sort((a, b) => a.x - b.x)) { at.set(r.id, { x, y: y1 }); x += r.w + 24; } }
     else { const n = Math.ceil(Math.sqrt(rs.length)), cw = Math.max(...rs.map(r => r.w)) + 24, row = rs.slice().sort((a, b) => a.y - b.y || a.x - b.x); let y = y1;
       for (let k = 0; k < row.length; k += n) { const part = row.slice(k, k + n).sort((a, b) => a.x - b.x); part.forEach((r, c) => at.set(r.id, { x: x1 + c * cw, y })); y += Math.max(...part.map(r => r.h)) + 24; } }
-    const list = i0.map(i => { setPos(i, { x: Math.round(at.get(i.id).x), y: Math.round(at.get(i.id).y) }); return i; });
+    const all = new Set(ids), list = i0.map(i => { Board.place(i, Math.round(at.get(i.id).x), Math.round(at.get(i.id).y), all); return i; }), h = Ink.rec({ mv: before.map(b => ({ id: b.id, k: b.k, from: b.p, to: posOf(byId(b.id)) })) });
     await Board.savePos(list); S.items = [...S.items]; render(); haptic(10);
     toast(kind === 'grid' ? `${list.length} kart dizildi` : `${list.length} kart hizalandı`, 5000, 'layers', { label: 'Geri al', fn: async () => {
-      const back = before.map(b => { const i = byId(b.id); if (i) setPos(i, b.pos); return i; }).filter(Boolean); await Board.savePos(back); S.items = [...S.items]; render(); } });
+      Ink.drop(h); await Board.putBack(before); } });
   },
   alignPop(btn) {
     let p = this.pop; if (!p) { p = this.pop = document.createElement('div'); p.className = 'pop sel-pop al-pop'; p.hidden = true; document.body.appendChild(p);
@@ -5408,9 +5493,13 @@ const Ink = {
     pal.onclick = e => { const b = e.target.closest('button'); if (!b) return; if ('inkc' in b.dataset) { const ks = Object.keys(INK_COLORS); S.ink = ks[(ks.indexOf(S.ink) + 1) % ks.length]; } else this.use(b.dataset.tool); this.chrome(); };
     addEventListener('keydown', e => {
       if (S.view !== 'board' || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,textarea,[contenteditable="true"],[contenteditable="plaintext-only"]') || document.querySelector('dialog[open]')) return;
+      const one = Link.sel.size === 1 && !S.linkFrom && document.querySelector(`#plane .bcard.sticky[data-id="${CSS.escape([...Link.sel][0])}"]`); // 217: a picked note: just write (or Enter) and it goes into the note, not to the tool keys
+      if (one && (e.key === 'Enter' || e.key === 'F2' || (e.key.length === 1 && !' /?'.includes(e.key)))) { if (e.key.length > 1) e.preventDefault(); return this.edit(one); }
       const t = TOOLS.find(x => x[3] === e.key.toLowerCase()); if (t && !e.shiftKey) { e.preventDefault(); this.use(t[0]); if (t[0] !== 'select' && !S.palOpen && innerWidth >= 900) Rail.pal(true); }
       if (e.key === 'Escape') this.use('select');
     });
+    addEventListener('pagehide', () => this.cur?.flush()); document.addEventListener('visibilitychange', () => document.hidden && this.cur?.flush());
+    addEventListener('focus', () => setTimeout(() => { const c = this.cur; if (c && document.activeElement !== c.body && !document.querySelector('dialog[open]')) c.body.focus({ preventScroll: true }); }));
     this.chrome();
   },
   use(t) { S.tool = t; this.chrome(); },
@@ -5446,17 +5535,26 @@ const Ink = {
     const [a, b2] = [d.pts[0], d.pts.at(-1)];
     if (d.pts.length < 2 || (d.ink !== 'pen' && Math.hypot(b2[0] - a[0], b2[1] - a[1]) < 6)) { d.live.remove(); return; }
     const t = now();
-    const it = { id: newId(), type: 'draw', shape: d.ink, pts: d.pts, color: S.ink, ts: t, createdAt: t, tags: [], pending: false };
+    const it = { id: newId(), type: 'draw', shape: d.ink, pts: d.pts, tie: Board.inkTie(d.pts), color: S.ink, ts: t, createdAt: t, tags: [], pending: false };
     // 90: the live path becomes the saved one in place (no remove + rebuild = no flash)
     d.live.dataset.did = it.id; d.live.setAttribute('d', this.path(it.shape, it.pts)); d.live._k = this.key(it);
     this.rec({ add: it.id }); await upsert([it]);
   },
   // 81: Ctrl+Z / Ctrl+Shift+Z (Ctrl+Y) on the board: strokes, erased strokes and sticky notes
   hist: [], fut: [],
-  rec(a) { this.hist.push(a); if (this.hist.length > 200) this.hist.shift(); this.fut = []; },
-  async step(back) {
-    const a = (back ? this.hist : this.fut).pop(); if (!a) return false;
-    (back ? this.fut : this.hist).push(a);
+  // an entry is undone on the board it was made on: { add } { del } { set, from, to } { mv: places, st: strokes } (219: moving, resizing, aligning too)
+  rec(a) { a.b = S.board || ''; a.t = now(); this.hist.push(a); if (this.hist.length > 200) this.hist.shift(); this.fut = []; return a; },
+  drop(a) { this.hist = this.hist.filter(x => x !== a); }, // undone by its own message's button
+  last(l) { for (let n = l.length - 1; n >= 0; n--) if (l[n].b === (S.board || '')) return n; return -1; },
+  async step(back, one) { // one: that entry, not the last (the "Geri al" of a message)
+    const from = back ? this.hist : this.fut, n = one ? from.indexOf(one) : this.last(from); if (n < 0) return false; const a = from.splice(n, 1)[0];
+    (back ? this.fut : this.hist).push(a); if (Link.sel.size) Link.end();
+    if (a.set) { const i = byId(a.set); if (i) await upsert([{ ...i, ...(back ? a.from : a.to), deleted: false }]); return true; } // 217: what was changed in a board note
+    if (a.mv) {
+      if (a.st?.length) await upsert(a.st.map(x => byId(x.id) && { ...byId(x.id), ...(back ? x.from : x.to) }).filter(Boolean));
+      if (!back) for (const x of a.mv) if (!x.from && x.to) (Board._slot ||= new Set()).add(x.k + '|' + x.id);
+      if (a.mv.length) await Board.putBack(a.mv.map(x => ({ id: x.id, k: x.k, p: back ? x.from : x.to }))); return true;
+    }
     const add = back ? a.add : a.del, del = back ? a.del : a.add; // undoing an add removes it; undoing an erase brings it back
     if (add) { const i = byId(add); if (i && !i.deleted) { document.querySelector(`[data-did="${i.id}"]`)?.remove(); await upsert([{ ...i, deleted: true, deletedAt: now() }]); } }
     if (del) { const i = S.items.find(x => x.id === del); if (i) { if (S.undo?.id === i.id) S.undo = null; await upsert([{ ...i, deleted: false, deletedAt: undefined }]); if (back) toast('Geri alındı', 1500, 'check'); } }
@@ -5499,12 +5597,25 @@ const Ink = {
     }
   },
   key(i) { return i.shape + '|' + i.color + '|' + i.pts.length + '|' + i.pts.at(-1); },
-  async sticky(kind, e) {
+  // 217: nothing waits. The note stands on the board with the caret in it in the same moment as the double click; it becomes a record with its
+  // first letter, is saved while you write, and the board is not redrawn under your hands (Board.render waits for Ink.cur)
+  sticky(kind, e) {
+    if (S.linkFrom || !S.cam) return; this.near(e);
     const [x, y] = this.at(e), t = now();
-    const at = { x: x - (kind === 'text' ? 4 : 90), y: y - (kind === 'text' ? 14 : 40) };
-    const i = { id: newId(), type: 'note', text: '', sticky: kind, ...(onMain() ? { pos: at } : { posBy: { [S.board]: at }, boards: [S.board] }), ts: t, createdAt: t, tags: [], pending: false, ...(kind === 'note' ? { color: 'yellow' } : {}) };
-    this.rec({ add: i.id }); await upsert([i], { sync: false });
-    requestAnimationFrame(() => { const c = document.querySelector(`.bcard[data-id="${i.id}"]`); if (c) this.edit(c); });
+    const at = kind === 'text' ? { x: x - 4, y: y - 14 } : this.room(x - 90, y - 40);
+    const i = { id: newId(), type: 'note', text: '', sticky: kind, ...(onMain() ? {} : { boards: [S.board] }), ts: t, createdAt: t, tags: [], pending: false, ...(kind === 'note' ? { color: 'yellow' } : {}) };
+    Board.place(i, at.x, at.y); const c = Board.card(i); c.style.left = at.x + 'px'; c.style.top = at.y + 'px'; $('#plane').appendChild(c); this.edit(c, null, i);
+  },
+  // a new note must not cover the cards beside it: the nearest place where it fits, at most 240 px away (else right there, on top)
+  room(x, y, w = 180, h = 120, G = 12, far = 240) {
+    const R = [...[...Board.M.values()].map(m => { const el = Board.mounted.get(m.i.id); return { x: m.x, y: m.y, w: el?.offsetWidth || m.w, h: el?.offsetHeight || Board.est(m.i) }; }), ...Board.heads.map(d => ({ x: d.x, y: d.y, w: Board.COLW, h: 30 }))].filter(r => r.x < x + w + far + 20 && r.x + r.w > x - far - 20 && r.y < y + h + far + 20 && r.y + r.h > y - far - 20);
+    let best = null; const free = (a, b) => !R.some(r => r.x < a + w + G - 1 && r.x + r.w > a - G + 1 && r.y < b + h + G - 1 && r.y + r.h > b - G + 1);
+    for (const a of [x, ...R.flatMap(r => [r.x - w - G, r.x + r.w + G])]) for (const b of [y, ...R.flatMap(r => [r.y - h - G, r.y + r.h + G])]) { const d = Math.hypot(a - x, b - y); if (d <= far && (!best || d < best.d) && free(a, b)) best = { d, a, b }; }
+    return best ? { x: Math.round(best.a), y: Math.round(best.b) } : { x, y };
+  },
+  near(e) { // from far away the letters would be a few pixels high: the board comes to 100% around that spot
+    if (S.cam.k >= .6) return; const r = $('#board').getBoundingClientRect(); Board.zoomAt(e.clientX - r.left, e.clientY - r.top, 1 / S.cam.k);
+    BoardLite.zooming = false; Board.cull(); // the real cards now, not when the zoom has rested
   },
   // 140: a board note is picked by the first tap, written in by the second (or a double click); a checkbox ticks without opening it
   tap(card, e, t) {
@@ -5523,56 +5634,83 @@ const Ink = {
     await upsert([{ ...i, text: lines.join('\n') }]);
   },
   line() { const b = this.cur?.body; let n = getSelection().anchorNode; while (n && n.parentNode !== b) n = n.parentNode; return n?.nodeType === 1 ? n : null; },
-  edit(card, e) {
+  // draft: a note that is not a record yet (a new one)
+  edit(card, e, draft) {
     const body = card.querySelector('.st-body'), id = card.dataset.id; if (!body || body.isContentEditable) return;
-    if (this.cur) this.cur.body.blur();
-    if (Link.sel.size) Link.end();
+    this.cur?.finish(); if (Link.sel.size) Link.end(); if (e && !draft) this.near(e);
     body.contentEditable = 'true'; card.classList.add('editing');
-    if (!body.firstElementChild) body.innerHTML = '<div class="ln"><br></div>';
+    if (!body.firstElementChild) body.innerHTML = '<div class="ln" dir="auto"><br></div>';
     body.focus({ preventScroll: true });
     const at = e && document.caretRangeFromPoint?.(e.clientX, e.clientY), sel = getSelection();
     let r = at && body.contains(at.startContainer) ? at : null;
-    if (!r) { r = document.createRange(); r.selectNodeContents(body.lastElementChild || body); r.collapse(false); }
+    if (!r) { const l = body.lastElementChild || body; r = document.createRange(); r.selectNodeContents(l); r.collapse(!l.textContent); } // an empty line: before its <br>, or a composing keyboard writes the first letter twice
     sel.removeAllRanges(); sel.addRange(r);
-    const cur = this.cur = { card, body, id, props: {} };
-    this.bar(); this.place(); this.reveal();
-    const done = async () => {
-      body.removeEventListener('blur', done); body.removeAttribute('contenteditable'); card.classList.remove('editing');
-      if (this.cur === cur) { this.cur = null; if (this.barEl) this.barEl.hidden = true; }
-      const text = stDom(body), i = byId(id); if (!i) return;
-      if (!stPlain(text).trim()) { await upsert([{ id, deleted: true, ts: i.ts, updatedAt: now() }]); return; } // empty note: gone
-      const changed = text !== (i.text || ''), props = Object.entries(cur.props).some(([k, v]) => v !== i[k]);
-      if (changed || props) await upsert([{ ...i, ...cur.props, text, ...(changed ? { title: undefined, pending: true } : {}) }]);
-      if (changed) AI.kick();
+    const look = i => ({ text: i.text || '', color: i.color, fs: i.fs, align: i.align }), first = look(byId(id) || draft), cur = this.cur = { card, body, id, props: {} }; let wrote = false;
+    this.hint(); this.bar(); this.place(); this.reveal(true);
+    // saved 0.4 s after the last key (quietly), when the page is left, and at the end (then Claude may look at it and the board is drawn again)
+    const write = end => {
+      clearTimeout(cur.t); const text = stDom(body), have = byId(id), i = have || draft, empty = !stPlain(text).trim(); if (!i) return;
+      if (empty) {
+        if (!end) return; if (!have) return card.remove(); // never written: no record, no trace
+        if (draft) { this.hist = this.hist.filter(a => a.add !== id); card.remove(); return Trash.purge([have]); } // written and wiped again
+        return removeItem({ ...have, ...first }); // an old note emptied by hand: to the trash with its words, "Geri al" brings them back
+      }
+      const next = { ...i, ...cur.props, text }, changed = text !== (i.text || '') || Object.entries(cur.props).some(([k, v]) => v !== i[k]);
+      if (!changed && !(end && wrote)) return; if (i.deleted) Object.assign(next, { deleted: false, deletedAt: undefined }); // deleted on another device while you write on: your words win
+      if (draft && !have) this.rec({ add: id });
+      if (end && text !== first.text) Object.assign(next, { title: undefined, pending: true });
+      if (end && !draft) this.rec({ set: id, from: first, to: look(next) });
+      wrote = true; const p = upsert([next], { quiet: !end && !!have, sync: !!end }); if (end && text !== first.text) AI.kick(); return p;
     };
-    body.addEventListener('blur', done);
+    cur.save = () => { clearTimeout(cur.t); cur.t = setTimeout(() => this.cur === cur && write(), 400); }; cur.flush = () => write();
+    const finish = cur.finish = () => {
+      if (this.cur !== cur) return; this.cur = null; if (this.barEl) this.barEl.hidden = true;
+      body.removeEventListener('blur', blur); body.onkeydown = body.oninput = body.onpaste = body.ondrop = body.oncompositionend = null; body.removeAttribute('contenteditable'); card.classList.remove('editing', 'mt'); body.blur();
+      Promise.resolve(write(true)).then(() => { const i = byId(id); if (draft && i && !i.deleted && !this.cur && S.view === 'board' && !visible(true).some(x => x.id === id)) toast('Not kaydedildi, açık olan süzgeç onu gizliyor', 6000, 'check', { label: 'Göster', fn: () => { S.filter = { ...S.filter, type: 'all', tag: null, star: false, list: null, color: null, src: null }; render(); } }); });
+      requestAnimationFrame(() => { if (!this.cur && Board.pending) Board.render(visible(true)); });
+    };
+    const blur = () => { if (document.hasFocus()) finish(); else write(); }; // another window came to the front: saved, and the caret stays for when you are back
+    body.addEventListener('blur', blur);
     body.onkeydown = ev => {
-      if (ev.key === 'Escape' || (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey))) { ev.preventDefault(); body.blur(); return; }
+      if (ev.isComposing) return; // a word still being put together (phone keyboards, accents)
+      if (ev.key === 'Escape' || (ev.key === 'Enter' && (ev.ctrlKey || ev.metaKey))) { ev.preventDefault(); ev.stopPropagation(); return finish(); }
       const ln = this.line(), kind = ln && ['h', 'li', 'ck'].find(c => ln.classList.contains(c));
       if (ev.key === 'Enter' && !ev.shiftKey) {
-        if (kind && kind !== 'h' && !ln.textContent.trim()) { ev.preventDefault(); ln.className = 'ln'; return; } // Enter on an empty bullet ends the list
+        if (kind && kind !== 'h' && !ln.textContent.trim()) { ev.preventDefault(); ln.className = 'ln'; cur.save(); return; } // Enter on an empty bullet ends the list
       }
       if (ev.key === 'Backspace' && kind) { const s = getSelection(); if (s.isCollapsed) { const rr = document.createRange(); rr.selectNodeContents(ln); rr.setEnd(s.anchorNode, s.anchorOffset);
-        if (!rr.toString()) { ev.preventDefault(); ln.className = 'ln'; } } }
+        if (!rr.toString()) { ev.preventDefault(); ln.className = 'ln'; cur.save(); } } }
     };
-    body.oninput = ev => {
-      const ln = this.line(); if (!ln) return;
-      if (ev.inputType === 'insertParagraph') ln.classList.remove('h', 'on'); // a new line after a heading is plain text, after a ticked box an empty box
-      if (ln.className === 'ln' || !ln.className) {
-        const m = ln.textContent.match(/^(#{1,3}|[-*•]|\[\s?\]|\[[xX]\])[\s ]/);
-        if (m) {
-          const tn = document.createTreeWalker(ln, NodeFilter.SHOW_TEXT).nextNode();
-          if (tn && tn.data.length >= m[0].length) { // the editor's own delete keeps Ctrl+Z right; the caret goes back to where it was
-            const s = getSelection(), pre = document.createRange(); pre.selectNodeContents(ln); pre.setEnd(s.anchorNode, s.anchorOffset); const at = Math.max(0, pre.toString().length - m[0].length);
-            const rr = document.createRange(); rr.setStart(tn, 0); rr.setEnd(tn, m[0].length); s.removeAllRanges(); s.addRange(rr); document.execCommand('delete');
-            const w = document.createTreeWalker(this.line() || ln, NodeFilter.SHOW_TEXT); let left = at, t2;
-            while ((t2 = w.nextNode())) { if (left <= t2.data.length) { s.collapse(t2, left); break; } left -= t2.data.length; } }
-          const now1 = this.line() || ln; now1.className = 'ln ' + (m[1][0] === '#' ? 'h' : m[1][0] === '[' ? 'ck' + (/x/i.test(m[1]) ? ' on' : '') : 'li');
-        }
+    const typed = ev => {
+      cur.save(); this.hint();
+      if (!body.querySelector(':scope > .ln')) { // everything was wiped: the browser leaves bare text, the next words need a line again
+        const s = getSelection(), n = s.anchorNode, o = s.anchorOffset, d = document.createElement('div'); d.className = 'ln'; d.dir = 'auto'; d.append(...body.childNodes); if (!d.firstChild) d.append(document.createElement('br')); body.append(d);
+        n && n !== body && d.contains(n) ? s.collapse(n, o) : s.collapse(d, 0);
       }
+      if (ev.isComposing) return this.place(); const ln = this.line();
+      if (ln) { if (ev.inputType === 'insertParagraph') ln.classList.remove('h', 'on'); this.shape(ln); } // a new line after a heading is plain text, after a ticked box an empty box
       this.place(); this.reveal(); this.mark();
     };
-    body.onpaste = ev => { ev.preventDefault(); document.execCommand('insertText', false, ev.clipboardData.getData('text/plain')); }; // pasted pages come in as plain words
+    body.oninput = typed; body.oncompositionend = () => setTimeout(() => this.cur === cur && typed({}));
+    // pasted pages come in as plain words, "- " and "[] " lines as the list they are; a picture becomes its own card
+    const files = l => { if (l.length) addFromInput({ files: l }).then(() => toast(l.length > 1 ? `${l.length} dosya ayrı kart oldu` : 'Dosya ayrı kart oldu', 3000, 'image')); return l.length; };
+    body.onpaste = ev => {
+      ev.preventDefault(); ev.stopPropagation(); const t = ev.clipboardData.getData('text/plain').replace(/\r\n?/g, '\n'); if (!t) return void files([...(ev.clipboardData.files || [])]);
+      document.execCommand('insertText', false, t); if (!t.includes('\n')) return;
+      for (const ln of body.querySelectorAll(':scope > .ln')) { const tn = ln.className === 'ln' && document.createTreeWalker(ln, NodeFilter.SHOW_TEXT).nextNode(), m = tn && tn.data.match(this.MD); if (m) { tn.deleteData(0, m[0].length); if (!ln.textContent) ln.append(document.createElement('br')); ln.className = this.kindOf(m[1]); } } cur.save(); this.place(); this.reveal();
+    };
+    body.ondrop = ev => { const l = [...(ev.dataTransfer?.files || [])]; if (l.length) { ev.preventDefault(); ev.stopPropagation(); files(l); } };
+  },
+  MD: /^(#{1,3}|[-*•]|\[\s?\]|\[[xX]\])[\s ]/, kindOf: k => 'ln ' + (k[0] === '#' ? 'h' : k[0] === '[' ? 'ck' + (/x/i.test(k) ? ' on' : '') : 'li'),
+  shape(ln) { // "- ", "# ", "[] " at the start of a line turn it into that kind of line
+    if (ln.className !== 'ln' && ln.className) return; const m = ln.textContent.match(this.MD); if (!m) return;
+    const tn = document.createTreeWalker(ln, NodeFilter.SHOW_TEXT).nextNode();
+    if (tn && tn.data.length >= m[0].length) { // the editor's own delete keeps Ctrl+Z right; the caret goes back to where it was
+      const s = getSelection(), pre = document.createRange(); pre.selectNodeContents(ln); pre.setEnd(s.anchorNode, s.anchorOffset); const at = Math.max(0, pre.toString().length - m[0].length);
+      const rr = document.createRange(); rr.setStart(tn, 0); rr.setEnd(tn, m[0].length); s.removeAllRanges(); s.addRange(rr); document.execCommand('delete');
+      const w = document.createTreeWalker(this.line() || ln, NodeFilter.SHOW_TEXT); let left = at, t2;
+      while ((t2 = w.nextNode())) { if (left <= t2.data.length) { s.collapse(t2, left); break; } left -= t2.data.length; } }
+    (this.line() || ln).className = this.kindOf(m[1]);
   },
   // the small floating bar over the note being written: bold, italic, heading, list, checkbox, alignment, size, colour
   bar() {
@@ -5603,8 +5741,9 @@ const Ink = {
     else if (f === 's-' || f === 's+') { const text = card.classList.contains('text'), cur = parseFloat(getComputedStyle(body).fontSize), st = text ? 4 : 1.5;
       c.props.fs = Math.round(Math.max(10, Math.min(120, cur + (f === 's+' ? st : -st))) * 2) / 2; body.style.fontSize = c.props.fs + 'px'; }
     else if ('c' in btn.dataset) { const v = btn.dataset.c || undefined; c.props.color = v; card.className = card.className.replace(/ c-\w+/g, '') + (v ? ' c-' + v : ''); haptic(6); }
-    this.mark(); this.place();
+    c.save(); this.hint(); this.mark(); this.place();
   },
+  hint() { const c = this.cur; if (c) c.card.classList.toggle('mt', !c.body.textContent && c.body.children.length < 2 && !/ (h|li|ck)/.test(c.body.firstElementChild?.className || '')); }, // the grey "Not yaz…" while nothing is written
   mark() {
     const b = this.barEl, c = this.cur; if (!b || !c) return;
     const ln = this.line(), i = byId(c.id) || {}, col = 'color' in c.props ? c.props.color : i.color, al = 'align' in c.props ? c.props.align : i.align;
@@ -5623,10 +5762,12 @@ const Ink = {
     b.style.transform = `translate(${Math.round(left)}px, ${Math.round(Math.max(vt + 8, top))}px)`;
   },
   // the phone keyboard must not cover the line being written: the board slides up under it
-  reveal() {
+  reveal(whole) { // whole: a note just opened stands on the screen completely, also at the edges
     const c = this.cur; if (!c || !S.cam) return;
+    { const q = c.card.getBoundingClientRect(), rail = $('#rail')?.getBoundingClientRect(), L = (rail?.width && rail.left < 40 && rail.right < innerWidth / 2 && rail.top < q.bottom && rail.bottom > q.top ? rail.right : 0) + 12, R = innerWidth - 12; // the note, then its bar, clear of the side tools
+      const dx = q.right > R ? Math.max(R - q.right, L - q.left) : q.left < L ? Math.min(L - q.left, R - q.right) : 0; if (Math.abs(dx) > 2 && (whole || c.card.classList.contains('text'))) { S.cam.x += dx; Board.apply(); } }
     const s = getSelection(); if (!s.rangeCount) return;
-    let r = s.getRangeAt(0).getBoundingClientRect(); if (!r.height) r = (this.line() || c.body).getBoundingClientRect();
+    let r = whole ? c.card.getBoundingClientRect() : s.getRangeAt(0).getBoundingClientRect(); if (!r.height) r = (this.line() || c.body).getBoundingClientRect();
     const vv = visualViewport, vb = vv ? vv.offsetTop + vv.height : innerHeight, top = (vv ? vv.offsetTop : 0) + 70, box = $('#input')?.parentNode?.getBoundingClientRect();
     const bottom = Math.min(vb, box && box.top > vb / 2 ? box.top : vb) - 16 - (this.barEl?.offsetHeight || 0); // above the keyboard, the bottom box and the format bar
     const dy = r.bottom > bottom ? bottom - r.bottom : r.top < top ? top - r.top : 0;
@@ -5718,7 +5859,7 @@ const Board = {
     c.className = 'bcard' + (S.hits && S.searchOn ? (S.hits.has(i.id) ? ' hit' : ' dim') : '') + (S.linkFrom === i.id || Link.sel.has(i.id) ? ' sel' : '') + markCls(i);
     const rich = Rich.html(i), rb = Rich.body(i); // 106a
     c.innerHTML = `<span class="b-date">${shortDay(dayKey(i.ts))}</span>${rich || (hasVisual(i) ? thumbBox(i) : '')}<div class="b-in"><div class="b-head"><span class="b-ico ${i.type}-c">${linkFav(i)}${ic(i.conv ? 'chat' : k === 'text' ? 'note' : k, 'sm')}</span><div class="title">${H(titleOf(i))}</div>${Rich.pill(i)}</div>
-      ${rb != null ? rb : sub ? `<div class="sub">${H(sub.slice(0, 200))}</div>` : ''}${metaHtml(i, { day: !!posOf(i), due: !Rich.due(i) }).replace('class="meta"', `class="meta${this.metaLines(i) > 1 ? ' m2' : ''}"`)}</div>${OnBoard.can(i) ? `<button class="b-open" title="Pencerede aç" aria-label="Pencerede aç">${ic('expand', 'sm')}</button>` : ''}${this.deg?.get(i.id) ? `<span class="b-lk" title="${this.deg.get(i.id)} bağlantı">${ic('link', 'sm')}${this.deg.get(i.id)}</span>` : ''}`;
+      ${rb != null ? rb : sub ? `<div class="sub">${H(sub.slice(0, 200))}</div>` : ''}${metaHtml(i, { day: !!placeOf(i), due: !Rich.due(i) }).replace('class="meta"', `class="meta${this.metaLines(i) > 1 ? ' m2' : ''}"`)}</div>${OnBoard.can(i) ? `<button class="b-open" title="Pencerede aç" aria-label="Pencerede aç">${ic('expand', 'sm')}</button>` : ''}${this.deg?.get(i.id) ? `<span class="b-lk" title="${this.deg.get(i.id)} bağlantı">${ic('link', 'sm')}${this.deg.get(i.id)}</span>` : ''}`;
     if (!rich) BoardPic.card(c, i); // 159: a photo as big as its shape
     return c;
   },
@@ -5726,15 +5867,22 @@ const Board = {
   // right of the placed ones. Only the cards on screen (+ a margin) are in the DOM.
   render(items) {
     // 126: while a card is dragged (or a line drawn / a text resized) a synced update waits; rebuilding would detach the held card and drop it at x=0
-    if (this.busy) { this.pending = items; return; }
+    if (this.busy || Ink.cur?.card.isConnected) { this.pending = items; return; } // 217: also while a board note is being written
     this.pending = null;
     const plane = $('#plane');
     plane.querySelectorAll('.bcard,.col-head,.day-band').forEach(e => e !== OnBoard.el && e.remove()); // 145: a live card keeps playing through a redraw
     const list = items.slice().sort((a, b) => a.ts - b.ts);
-    const placed = list.filter(posOf), free = list.filter(i => !posOf(i) && !i.sticky);
-    Ink.render();
+    const K = posKey(), slot = i => this._slot?.has(K + '|' + i.id); // the room of a card taken out of its column stays empty until the next start: the cards under it don't move up under your hand
+    const placed = list.filter(placeOf), free = list.filter(i => !i.sticky && (!posOf(i) || slot(i))), ref = this.eye() || this._ref0; this._ref0 = null;
     let x0 = 0, y0 = 0;
-    if (placed.length) { let mx = -Infinity, my = Infinity; for (const i of placed) { const p = posOf(i); mx = Math.max(mx, p.x + this.COLW); my = Math.min(my, p.y); } x0 = mx + this.GAP * 1.5; y0 = my; }
+    // 219: writing, moving or deleting something must not move everything else. Things placed before 219 stand left of the days, as they did;
+    // later ones are tied to the day beside them (tied) and never push the days; only days newer than the move step round them (avoid)
+    const tied = new Map(), loose = [], atOf = i => K ? i.posByAt?.[K] : i.posAt, size = i => { const t = i.sticky === 'text', fs = (i.fs || (t ? 20 : 15)), L = (i.text || '').split('\n'), w = !i.sticky ? this.COLW : t ? Math.min(420, 12 + Math.max(...L.map(l => l.length)) * fs * .6) : i.w || 180;
+      return { w, h: !i.sticky ? this.est(i) : Math.max(t ? 0 : i.h || 120, 26 + L.reduce((n, l) => n + Math.max(1, Math.ceil(l.length * fs * .55 / (w - 28))), 0) * fs * 1.5) }; };
+    const put = (i, x, y) => this.M.set(i.id, { i, x: Math.round(x), y: Math.round(y), w: i.sticky ? (i.sticky === 'text' ? 420 : i.w || 180) : this.COLW, h: i.sticky ? this.est(i) + 200 : this.est(i) + 40 });
+    const avoid = this.avoid = [], keepOff = (i, x, y) => avoid.push({ x, y, ...size(i), k: dayKey(atOf(i) || i.createdAt || i.ts) });
+    { let mx = -Infinity, my = Infinity; for (const i of placed) { const p = placeOf(i); if (p.d != null && posOf(i)) { (tied.get(p.d) || tied.set(p.d, []).get(p.d)).push(i); } else loose.push(i);
+      const o = p.o === undefined ? [p.x, p.y] : p.o; if (!o) continue; mx = Math.max(mx, o[0] + this.COLW); my = Math.min(my, o[1]); } if (mx > -Infinity) { x0 = mx + this.GAP * 1.5; y0 = my; } }
     this.M = new Map(); this.heads = []; this.mounted = new Map(); this.mountedHeads = new Map(); this.mountedMonths = new Map(); this.y0 = y0;
     const rb = $('#rangeBtn'); if (rb) { const lab = rangeShort() + (onMain() && Range.arch() ? ' + arşiv' : ''), off = Range.get() !== Range.def() || (onMain() && Range.arch()); // 153: the chosen range is a chip by the zoom box ("6 ay ×")
       rb.innerHTML = `${ic('clock', 'sm')}<span>${lab}</span>`; rb.ariaLabel = `Panoda göster: ${rangeLabel()}${onMain() && Range.arch() ? ', arşiv dahil' : ''}`; rb.hidden = false; rb.classList.toggle('set', off);
@@ -5742,7 +5890,9 @@ const Board = {
     const lb = $('#layoutBtn'); if (lb) { const topic = this.mode() === 'topic'; lb.hidden = false; lb.innerHTML = `${ic(topic ? 'layers' : 'cal', 'sm')}<span>${topic ? 'Etiket' : 'Zaman'}</span>`; lb.setAttribute('aria-pressed', String(topic));
       lb.title = lb.ariaLabel = topic ? 'Düzen: etiketlere göre — günlere göre diz' : 'Düzen: günlere göre — etiketlere göre diz'; lb.onclick = () => this.setMode(topic ? 'time' : 'topic'); }
     const bn = $('#boardName'), bnm = onMain() ? 'Genel' : S.board; if (bn) { bn.textContent = bnm; const bp = $('#boardBtn'); bp.title = bp.ariaLabel = `Pano: ${bnm} — değiştir`; bp.classList.toggle('bp-other', !onMain()); } // 116: the logo is the board picker (151: not 'sub' — that is the 2-line clamped subtitle class and stacked logo/name/⌄)
-    for (const i of placed) this.M.set(i.id, { i, x: posOf(i).x, y: posOf(i).y, w: i.sticky ? (i.sticky === 'text' ? 420 : i.w || 180) : this.COLW, h: i.sticky ? this.est(i) + 200 : this.est(i) + 40 });
+    for (const i of loose) { const p = placeOf(i); put(i, p.x, p.y); if (p.o !== undefined) keepOff(i, p.x, p.y); }
+    const beside = (k, x, y) => { this.days.set(k, { x, y }); for (const i of tied.get(k) || []) { const p = posOf(i); put(i, x + p.dx, y + p.dy); keepOff(i, x + p.dx, y + p.dy); } tied.delete(k); };
+    this.days = new Map();
     const days = []; let last = '';
     for (const i of free) { const k = dayKey(i.ts); if (k !== last) { days.push({ k, items: [] }); last = k; } days.at(-1).items.push(i); }
     const topic = this.mode() === 'topic'; // 119-3: "Konu" — the free cards stand in one block per topic (biggest first, no topic last), each a cluster from afar
@@ -5751,7 +5901,7 @@ const Board = {
     let cx = x0; const today = dayKey(now()), { links: rl } = relIndex();
     // 129: linked cards (same group / related / own links) stand one under the other with a 48 px gap, so the wire between them shows;
     // a linked run is not split across columns (a column may grow by 2 for it)
-    const tied = (a, b) => !!a && ((a.group && a.group === b.group) || !!rl.get(a.id)?.has(b.id)), blocks = [];
+    const linked = (a, b) => !!a && ((a.group && a.group === b.group) || !!rl.get(a.id)?.has(b.id)), blocks = [];
     // 169 (sahip: "sağ-sol kaydırma çok uzun"): on the day layout every month is a row of its own (its days left → right), the next month
     // under it — a year is 12 rows, not one endless strip
     let ry = y0, rowMax = 0, rowMon = null, rowHeads = [];
@@ -5762,22 +5912,30 @@ const Board = {
         d.items = d.items.map((i, n) => [i, n]).sort((x, y) => first.get(key(x[0])) - first.get(key(y[0])) || x[1] - y[1]).map(x => x[0]); }
       const left = new Set(d.items), seq = [];
       for (const i of d.items) { if (!left.has(i)) continue; const q = [i]; left.delete(i);
-        while (q.length) { const c = q.shift(); seq.push(c); for (const o of d.items) if (left.has(o) && tied(c, o)) { left.delete(o); q.push(o); } } }
+        while (q.length) { const c = q.shift(); seq.push(c); for (const o of d.items) if (left.has(o) && linked(c, o)) { left.delete(o); q.push(o); } } }
       const pos = [], per = topic ? Math.max(this.PER, Math.round(Math.sqrt(d.items.length) * 1.6)) : this.PER, top = topic ? y0 : ry; let col = 0, n = 0, y = top + 30, prev = null; // 119-5: a topic is a squarish island, not a strip
       for (const i of seq) {
-        const t = tied(prev, i);
+        const t = linked(prev, i);
         if (n >= per && !(t && n < per + 2)) { col++; n = 0; y = top + 30; prev = null; }
         else if (prev) y += t ? 48 : 14;
         const h = this.est(i); pos.push({ i, col, y, h }); y += h; n++; prev = i;
       }
       if (topic) { blocks.push({ d, pos, cw: (col + 1) * (this.COLW + this.IN) - this.IN, bh: Math.max(...pos.map(p => p.y + p.h + 14)) - y0, n0 }); continue; }
-      const x = cx, cw = (col + 1) * (this.COLW + this.IN) - this.IN; cx += cw + this.GAP;
-      for (const p of pos) this.M.set(p.i.id, { i: p.i, x: x + p.col * (this.COLW + this.IN), y: p.y, w: this.COLW, h: p.h, auto: true });
+      const cw = (col + 1) * (this.COLW + this.IN) - this.IN; let x = cx;
+      for (let g = 0; avoid.length && g < 99; g++) { // step to the right of a note standing where a card (or the day's name) would come
+        const on = avoid.filter(a => d.k > a.k && [{ col: 0, y: top, h: 30 }, ...pos].some(p => { const px = x + p.col * (this.COLW + this.IN); return px < a.x + a.w + 12 && px + this.COLW > a.x - 12 && p.y < a.y + a.h + 12 && p.y + p.h > a.y - 12; }));
+        if (!on.length) break; x = Math.round(Math.max(...on.map(a => a.x + a.w)) + 24);
+      }
+      cx = x + cw + this.GAP;
+      const real = pos.filter(p => !slot(p.i)); for (const p of real) this.M.set(p.i.id, { i: p.i, x: x + p.col * (this.COLW + this.IN), y: p.y, w: this.COLW, h: p.h, auto: true });
+      beside(d.k, x, top);
       const hh = Math.max(...pos.map(p => p.y + p.h + 14)) - top; rowMax = Math.max(rowMax, hh, 320);
-      const hd = { k: d.k, n: d.items.length, x, y: top, w: cw, h: hh, alt: n0 % 2, today: !topic && d.k === today, topic: !!d.topic }; this.heads.push(hd); rowHeads.push(hd);
+      if (!real.length) continue;
+      const hd = { k: d.k, n: real.length, x, y: top, w: cw, h: hh, alt: n0 % 2, today: !topic && d.k === today, topic: !!d.topic }; this.heads.push(hd); rowHeads.push(hd);
     }
     endRow();
-    if (topic) this.packTopics(blocks, x0, y0);
+    if (topic) this.packTopics(blocks, x0, y0, slot, beside);
+    this.stray(tied, put, x0, y0); this.tieInk(); Ink.render(); this.look(ref);
     plane.style.setProperty('--dayh', Math.max(320, ...this.heads.map(h => h.h + 20)) + 'px'); // 109d: the line between days runs as tall as the tallest day, not a stub next to a 1-card day
     // months for the far-out view: each spans its days' columns
     this.months = []; if (!topic) for (const h of this.heads) { const k = h.k.slice(0, 7), m = this.months.at(-1); if (m && m.k === k) { m.x2 = h.x + h.w; m.n += h.n; m.days.push(h.k); } else this.months.push({ k, x: h.x, x2: h.x + h.w, n: h.n, days: [h.k], y: h.y }); }
@@ -5816,17 +5974,69 @@ const Board = {
   setMode(m) { this._mode = m; try { localStorage.setItem('hn-blayout', m); } catch { } this.flip(() => { this._key = null; S.cam = null; render(true); renderNow(); this.fit(false); }); toast(m === 'topic' ? 'Pano etiketlere göre dizildi' : 'Pano günlere göre dizildi', 1800, m === 'topic' ? 'layers' : 'cal'); },
   // 119-5 (sahip: "yan yana olmasına gerek yok, Obsidian grafiğindeki dağılım gibi"): the topic islands spread around the biggest one on a
   // spiral (first free spot, 140 px apart), with a small seeded jitter, so the board reads like a map of topics, not a strip
-  packTopics(blocks, x0, y0) {
-    const placed = [], M = 140, cx = x0, cy = y0;
+  packTopics(blocks, x0, y0, slot, beside) {
+    const placed = [...this.avoid], M = 140, cx = x0, cy = y0;
     const hit = (x, y, w, h) => placed.some(r => x < r.x + r.w + M && x + w + M > r.x && y < r.y + r.h + M && y + h + M > r.y);
     for (const b of blocks) {
       const w = b.cw, h = b.bh + 40; let x = cx - w / 2, y = cy - h / 2;
       if (placed.length) for (let t = 0; t < 4000; t += .25) { const r = 60 * t, a = t * 1.1; x = cx + r * Math.cos(a) * 1.5 - w / 2; y = cy + r * Math.sin(a) - h / 2; if (!hit(x, y, w, h)) break; }
       let sd = 7; for (const ch of b.d.k) sd = (sd * 31 + ch.charCodeAt(0)) % 9973; x += (sd % 61) - 30; y += ((sd >> 3) % 61) - 30;
       placed.push({ x, y, w, h }); x = Math.round(x); y = Math.round(y);
-      for (const p of b.pos) this.M.set(p.i.id, { i: p.i, x: x + p.col * (this.COLW + this.IN), y: y + (p.y - y0), w: this.COLW, h: p.h, auto: true });
-      this.heads.push({ k: b.d.k, n: b.d.items.length, x, y: y - 0, w: w, h: b.bh, alt: b.n0 % 2, today: false, topic: true });
+      const real = b.pos.filter(p => !slot(p.i)); for (const p of real) this.M.set(p.i.id, { i: p.i, x: x + p.col * (this.COLW + this.IN), y: y + (p.y - y0), w: this.COLW, h: p.h, auto: true });
+      beside(b.d.k, x, y); if (!real.length) continue;
+      this.heads.push({ k: b.d.k, n: real.length, x, y: y - 0, w: w, h: b.bh, alt: b.n0 % 2, today: false, topic: true });
     }
+  },
+  // things beside a day that is not on the board now: the day's cards went elsewhere → by the nearest day; the day is older than what is shown → together left of the days
+  stray(tied, put, x0, y0) {
+    if (!tied.size) return; const ks = this.heads.filter(h => !h.topic).map(h => h.k).sort(), old = [], R = []; 
+    for (const [k, list] of tied) for (const i of list) { const p = posOf(i), n = ks.length && k >= ks[0] ? this.days.get(ks.find(x => x > k) || ks.at(-1)) : null;
+      if (n) { const q = Ink.room(n.x + p.dx, n.y + p.dy, i.sticky ? i.w || 180 : this.COLW, this.est(i), 12, 900); put(i, q.x, q.y); } else old.push({ i, x: p.x, y: p.y, w: i.sticky ? i.w || 180 : this.COLW, h: this.est(i) }); }
+    if (!old.length) return; old.sort((a, b) => a.y - b.y || a.x - b.x);
+    for (const a of old) { for (let g = 0, hit; g < 200 && (hit = R.find(r => r.x < a.x + a.w + 12 && r.x + r.w + 12 > a.x && r.y < a.y + a.h + 12 && r.y + r.h + 12 > a.y)); g++) a.y = hit.y + hit.h + 12; R.push(a); }
+    const L = Math.min(...[...this.M.values()].map(m => m.x), x0), sx = L - this.GAP * 1.5 - Math.max(...old.map(a => a.x + a.w)), sy = y0 - Math.min(...old.map(a => a.y));
+    for (const a of old) put(a.i, a.x + sx, a.y + sy);
+  },
+  // the day (tag block) nearest to a box, among those that keep a card of their own after `moving` has left
+  tieTo(x, y, w, h, moving) {
+    const cx = x + w / 2, cy = y + h / 2, left = new Map(); for (const m of this.M?.values() || []) if (m.auto && !moving?.has(m.i.id)) { const k = this.mode() === 'topic' ? ZC.topic(m.i) || 'Etiketsiz' : dayKey(m.i.ts); left.set(k, 1); }
+    let best = null; for (const q of this.heads || []) { if (!left.has(q.k)) continue; const d = Math.hypot(Math.max(q.x - cx, 0, cx - q.x - q.w), Math.max(q.y - cy, 0, cy - q.y - q.h)); if (d <= 700 && (!best || d < best.d)) best = { d, q }; }
+    return best?.q || null;
+  },
+  // put by hand at x, y (drop, align, a new note): every such move goes through here
+  place(i, x, y, moving = new Set([i.id])) {
+    const was = posOf(i), m = this.M?.get(i.id), el = this.mounted?.get(i.id), q = this.tieTo(x, y, el?.offsetWidth || (i.sticky ? i.w || 180 : this.COLW), el?.offsetHeight || this.est(i), moving);
+    if (!was && m?.auto) { (this._slot ||= new Set()).add(posKey() + '|' + i.id); // and the day's number goes down at once
+      const k = this.mode() === 'topic' ? ZC.topic(i) || 'Etiketsiz' : dayKey(i.ts), hd = this.heads.find(x => x.k === k), el0 = this.mountedHeads?.get(k)?.querySelector('.cnt'); if (hd) { hd.n--; if (el0) el0.textContent = hd.n; } }
+    setPos(i, { x, y, o: was ? was.o ?? [was.x, was.y] : 0, ...(q ? { d: q.k, dx: x - q.x, dy: y - q.y } : {}) });
+  },
+  // places given back as they were (undo): [{ id, k, p }]
+  async putBack(list) {
+    const out = []; for (const b of list) { const i = byId(b.id); if (!i) continue; setPos(i, b.p, b.k); if (!b.p) this._slot?.delete(b.k + '|' + b.id); out.push(i); }
+    await this.savePos(out); S.items = [...S.items]; render();
+  },
+  // strokes stand beside a day too: when that day has moved, they move with it
+  tieInk() {
+    if (this.mode() === 'topic') return;
+    for (const i of S.items) { const a = i.type === 'draw' && !i.deleted && i.tie; if (!a || a.b !== (S.board || '')) continue; const d = this.days.get(a.d); if (!d) continue;
+      const dx = d.x - a.x, dy = d.y - a.y; if (dx || dy) { i.pts = i.pts.map(([x, y]) => [x + dx, y + dy]); i.tie = { ...a, x: d.x, y: d.y }; } }
+  },
+  inkTie(pts) { if (this.mode() === 'topic') return undefined; const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), x = Math.min(...xs), y = Math.min(...ys), q = this.tieTo(x, y, Math.max(...xs) - x, Math.max(...ys) - y); return q ? { b: S.board || '', d: q.k, x: q.x, y: q.y } : undefined; },
+  // what you are looking at stays under your eyes when days come or go: the day in the middle of the screen is noted before a redraw and the camera follows it
+  eye() {
+    if (!S.cam || !this.M || this._eye !== this.id() + this.mode() || S.view !== 'board') { this._eye = this.id() + this.mode(); return null; }
+    const c = S.cam, [w, h] = this.size(), px = (w / 2 - c.x) / c.k, py = (h / 2 - c.y) / c.k, far = q => Math.hypot(Math.max(q.x - px, 0, px - q.x - q.w), Math.max(q.y - py, 0, py - q.y - q.h)), out = [];
+    for (const q of this.heads) out.push({ k: q.k, x: q.x, y: q.y, f: far(q) }); for (const m of this.M.values()) if (!m.auto) out.push({ id: m.i.id, x: m.x, y: m.y, f: far(m) });
+    return out.sort((a, b) => a.f - b.f).slice(0, 12);
+  },
+  // 220: each board's camera, for when you come back to it (another view, another board, a reload), with what stood in the middle
+  cams: new Map(),
+  stay() { return S.cam && this.M?.size && S.view === 'board' ? { id: this.id() + this.mode(), cam: { ...S.cam }, ref: this.eye() } : null; },
+  leave() { const c = this.stay(); if (c) this.cams.set(c.id, c); },
+  back(c = this.cams.get(this.id() + this.mode())) { if (c?.id !== this.id() + this.mode()) return; S.cam = { ...c.cam }; this._ref0 = c.ref; this._eye = null; this._for = this.id(); },
+  look(ref) {
+    for (const a of ref || []) { const n = a.id ? this.M.get(a.id) : this.heads.find(q => q.k === a.k); if (!n || (a.id && n.auto)) continue;
+      const dx = (a.x - n.x) * S.cam.k, dy = (a.y - n.y) * S.cam.k; if (dx || dy) { S.cam.x += dx; S.cam.y += dy; this.shifted?.(dx, dy); } return; }
   },
   FAR: .14, // below this zoom the days fold into month tiles
   view(pad = 360) { // the visible part of the plane, in plane coordinates
@@ -5870,7 +6080,7 @@ const Board = {
     for (const [id, m] of this.M) {
       const el = this.mounted.get(id);
       if (!lite && inside(m)) { if (!el && OnBoard.id === id && OnBoard.el?.isConnected) { Object.assign(OnBoard.el.style, { left: m.x + 'px', top: m.y + 'px' }); this.mounted.set(id, OnBoard.el); }
-        else if (!el) { const c = this.card(m.i); if (m.auto) { c.classList.add('auto'); c.style.height = m.h + 'px'; } if (now() - (m.i.createdAt || 0) < 1500) c.classList.add('born'); c.style.left = m.x + 'px'; c.style.top = m.y + 'px'; frag.appendChild(c); this.mounted.set(id, c); fresh.push(c); } }
+        else if (!el) { const c = this.card(m.i); if (m.auto) { c.classList.add('auto'); c.style.height = m.h + 'px'; } if (now() - (m.i.createdAt || 0) < 1500 && !m.i.sticky) c.classList.add('born'); c.style.left = m.x + 'px'; c.style.top = m.y + 'px'; frag.appendChild(c); this.mounted.set(id, c); fresh.push(c); } }
       else if (el && !el.classList.contains('dragging') && !(OnBoard.id === id && OnBoard.el?.isConnected) && !el.querySelector('[contenteditable="true"],[contenteditable="plaintext-only"]')) { el.remove(); this.mounted.delete(id); }
     }
     for (const h of this.heads) {
@@ -6016,12 +6226,12 @@ const Board = {
     for (const i of S.items) {
       if (i.deleted || !((i.boards || []).includes(from) || i.posBy?.[from])) continue;
       const c = { ...i, boards: (i.boards || []).map(n => n === from ? to : n) };
-      if (i.posBy?.[from]) { const pb = { ...i.posBy }, pa = { ...(i.posByAt || {}) }; pb[to] = pb[from]; delete pb[from]; pa[to] = t; pa[from] = t; c.posBy = pb; c.posByAt = pa; }
+      for (const q of ['', TAGPOS]) if (i.posBy?.[from + q]) { const pb = { ...(c.posBy || i.posBy) }, pa = { ...(c.posByAt || i.posByAt || {}) }; pb[to + q] = pb[from + q]; delete pb[from + q]; pa[to + q] = t; pa[from + q] = t; c.posBy = pb; c.posByAt = pa; }
       ch.push(c);
     }
     await upsert(ch); this.go(to); toast(`Pano adı: ${to}`, 2500, 'check');
   },
-  go(name) { S.board = name === 'main' ? null : name; try { localStorage.setItem('hn-board', S.board || ''); } catch { } S.cam = null; render(); },
+  go(name) { this.leave(); S.board = name === 'main' ? null : name; try { localStorage.setItem('hn-board', S.board || ''); } catch { } S.cam = null; this.back(); render(); },
   // 153: one menu for the clock button and for a right click (phone: hold still, then lift) on the board's empty space:
   // Göster → Son 30 gün · 3 ay · 6 ay · 1 yıl · Tümü (+ years), and on Genel "Arşivi de göster" (WhatsApp, yer imleri · N kayıt)
   rangeMenu(anchor, x, y) {
@@ -6068,14 +6278,16 @@ const Board = {
     if (!ms.length) { S.cam = { k: 1, x: 24, y: 72 }; return this.apply(); }
     let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
     ms.forEach(m => { x1 = Math.min(x1, m.x); y1 = Math.min(y1, m.y - 30); x2 = Math.max(x2, m.x + m.w); y2 = Math.max(y2, m.y + (m.auto ? m.h : Math.min(m.h, 300))); });
-    const top = 64, bot = 110, W = b.clientWidth - 48, H = b.clientHeight - top - bot;
-    const phone = innerWidth < 900;
+    const phone = innerWidth < 900, rl = !phone && $('#rail')?.getBoundingClientRect(), L = Math.max(24, rl && rl.width ? rl.right - b.getBoundingClientRect().left + 20 : 0); // 219: the first day does not open under the menu on the left
+    const top = 64, bot = 110, W = b.clientWidth - 24 - L, H = b.clientHeight - top - bot;
     let k = phone ? 1 : Math.max(.35, Math.min(1, W / (x2 - x1), H / (y2 - y1))); // 98 phone: full size, the days scroll sideways from the newest
     if (phone && (x2 - x1) <= W) k = Math.max(.7, Math.min(1, W / (x2 - x1)));
     if (!phone && (x2 - x1) * k > W * 3 && (Range.get() === 'all' || +Range.get() >= 180 || Range.get()[0] === 'y')) k = Math.max(this.minK(), Math.min(this.FAR * .9, W / (x2 - x1))); // a long range: months on one screen
-    // if it doesn't fit even small, start at the newest (right) end
-    const x = (x2 - x1) * k <= W ? (b.clientWidth - (x2 - x1) * k) / 2 - x1 * k : b.clientWidth - 24 - x2 * k;
-    S.cam = { k, x, y: top - y1 * k };
+    // if it doesn't fit even small, start at the newest day. 219: months are rows, so early in a month that day is at the left end of the last row, not at the right
+    const h = this.mode() === 'time' && this.heads?.length ? this.heads.reduce((a, d) => d.k > a.k ? d : a) : null, in0 = L - x1 * k;
+    const x = (x2 - x1) * k <= W ? Math.max(in0, (b.clientWidth - (x2 - x1) * k) / 2 - x1 * k) : Math.min(in0, b.clientWidth - 24 - (h ? h.x + h.w : x2) * k);
+    let y = top - y1 * k; if (h && (h.y + Math.min(h.h, 300)) * k + y > top + H) y = Math.max(top - (h.y - 30) * k, top + H - y2 * k); // and its row may be below the screen
+    S.cam = { k, x, y };
     anim ? this.animate(() => this.apply()) : this.apply();
   },
   // save where cards were dropped, without re-rendering the board
@@ -6113,13 +6325,14 @@ const Board = {
   },
   async groupDrop(d, dx, dy) {
     const f = $('#selFrame'); if (f) f.style.translate = '';
-    dx = Math.round(dx); dy = Math.round(dy); const cards = [];
+    dx = Math.round(dx); dy = Math.round(dy); const cards = [], log = [], ids = new Set(d.grp.cards.map(c => c.i.id));
     for (const c of d.grp.cards) {
       c.el?.classList.remove('dragging', 'auto'); if (c.el) c.el.style.height = '';
-      const i = byId(c.i.id); if (!i) continue; setPos(i, { x: Math.round(c.x + dx), y: Math.round(c.y + dy) });
+      const i = byId(c.i.id); if (!i) continue; log.push({ id: i.id, k: posKey(), from: posOf(i) }); this.place(i, Math.round(c.x + dx), Math.round(c.y + dy), ids);
       const p = posOf(i); Object.assign(c.m, { x: p.x, y: p.y, auto: false, h: c.m.auto ? c.m.h + 40 : c.m.h }); cards.push(i);
     }
-    const draws = d.grp.draws.map(s => { const i = { ...byId(s.i.id), pts: s.i.pts.map(([x, y]) => [x + dx, y + dy]) }; if (s.el) { s.el.removeAttribute('transform'); s.el.setAttribute('d', Ink.path(i.shape, i.pts)); s.el._k = Ink.key(i); } return i; });
+    const draws = d.grp.draws.map(s => { const i = { ...byId(s.i.id), pts: s.i.pts.map(([x, y]) => [x + dx, y + dy]) }; i.tie = this.inkTie(i.pts); if (s.el) { s.el.removeAttribute('transform'); s.el.setAttribute('d', Ink.path(i.shape, i.pts)); s.el._k = Ink.key(i); } return i; });
+    Ink.rec({ mv: log.map(l => ({ ...l, to: posOf(byId(l.id)) })), st: draws.map((i, n) => ({ id: i.id, from: { pts: d.grp.draws[n].i.pts, tie: d.grp.draws[n].i.tie }, to: { pts: i.pts, tie: i.tie } })) });
     if (cards.length) await this.savePos(cards);
     if (draws.length) await upsert(draws);
     Link.frame(); this.wires();
@@ -6133,12 +6346,11 @@ const Board = {
   async tidy() {
     const list = S.items.filter(i => posOf(i) && !i.sticky);
     if (!list.length) { this.fit(); return toast('Zaten düzenli', 1500, 'check'); }
-    const before = list.map(i => ({ id: i.id, pos: posOf(i) }));
-    list.forEach(i => setPos(i, undefined));
+    const before = list.map(i => ({ id: i.id, k: posKey(), p: posOf(i) }));
+    list.forEach(i => setPos(i, undefined)); this._slot?.clear(); const h = Ink.rec({ mv: before.map(b => ({ id: b.id, k: b.k, from: b.p, to: undefined })) });
     await this.savePos(list); S.items = [...S.items]; S.cam = null; render(); // 91: a new array, or render() sees "same items" and keeps the old board
     toast('Günlere göre dizildi', 5000, 'layers', { label: 'Geri al', fn: async () => {
-      const back = before.map(b => { const i = byId(b.id); if (i) setPos(i, b.pos); return i; }).filter(Boolean);
-      await this.savePos(back); S.items = [...S.items]; render();
+      Ink.drop(h); await this.putBack(before);
     } });
   },
   init() {
@@ -6167,11 +6379,13 @@ const Board = {
       }
       if (S.tool !== 'select' && !space && e.button !== 1 && !e.target.closest('.st-body[contenteditable="true"]')) { drag = Ink.start(e); if (drag) { this.busy = true; return; } }
       if (e.target.closest('.st-body[contenteditable="true"]')) return;
+      if (e.target.closest('.bcard.editing') && !e.target.closest('.st-size')) { e.preventDefault(); pts.delete(e.pointerId); return; } // 217: the note's own margin is still the note: the writing goes on
       const sz = e.target.closest('.st-size');
       if (sz) { const card = sz.parentNode, body = card.querySelector('.st-body'); e.preventDefault(); // 140: a text grows its letters, a note its box
         drag = { resize: card, body, note: !card.classList.contains('text'), sx: e.clientX, sy: e.clientY, fs0: parseFloat(getComputedStyle(body).fontSize), w0: card.offsetWidth, h0: card.offsetHeight }; this.busy = true; return; }
       const card = space || e.button === 1 ? null : e.target.closest('.bcard');
       drag = { card, t: e.target, tile: null, sx: e.clientX, sy: e.clientY, moved: false, cx: S.cam.x, cy: S.cam.y, ox: card?.offsetLeft, oy: card?.offsetTop, mods: e.shiftKey ? 'add' : e.ctrlKey || e.metaKey ? 'flip' : '' };
+      if (card) this.busy = true; // 217: from the press on, not from the first move: a redraw in between took the card out of the hand
       // 139: on empty space a mouse draws a selection box (Space / middle button still pan); inside the frame of 2+ picked things it moves them all.
       // A finger pans; held still for a moment it draws the box instead
       if (!card && !space && e.button === 0 && !e.target.closest('#months') && S.tool === 'select' && !S.linkFrom) {
@@ -6213,9 +6427,23 @@ const Board = {
         drag.card.style.left = drag.ox + dx / S.cam.k + 'px'; drag.card.style.top = drag.oy + dy / S.cam.k + 'px'; redraw();
       } else { b.classList.add('panning'); S.cam.x = drag.cx + dx; S.cam.y = drag.cy + dy; this.apply(); }
     });
+    this.shifted = (dx, dy) => { if (drag && !drag.card && !drag.box) { drag.cx += dx; drag.cy += dy; } }; // 219: the camera followed a day while a finger slides the board
+    // 219: Esc (or the phone taking the finger away: a call, a system gesture) puts back what was being dragged
+    const cancel = () => {
+      const d = drag; if (!d || !(d.moved || d.resize || d.ink)) return false; drag = null; if (d.lp) clearTimeout(d.lp); if (d.raf) cancelAnimationFrame(d.raf); b.classList.remove('panning');
+      if (d.ink) { d.live?.remove(); if (!d.pts) return true; }
+      else if (d.resize) { d.resize.style.width = d.note && byId(d.resize.dataset.id)?.w ? d.w0 + 'px' : ''; d.resize.style.minHeight = d.note && byId(d.resize.dataset.id)?.h ? d.h0 + 'px' : ''; if (!d.note) d.body.style.fontSize = d.fs0 + 'px'; Ink.place(); }
+      else if (d.grp) { for (const c of d.grp.cards) if (c.el) { c.el.classList.remove('dragging'); c.el.style.left = c.x + 'px'; c.el.style.top = c.y + 'px'; } for (const q of d.grp.draws) q.el?.removeAttribute('transform'); const f = $('#selFrame'); if (f) f.style.translate = ''; }
+      else if (d.box) d.boxEl?.remove();
+      else if (d.card) { d.card.classList.remove('dragging'); Motion.drop(d.card); d.card.style.left = d.ox + 'px'; d.card.style.top = d.oy + 'px'; }
+      else return false;
+      this.wires(); return true;
+    };
+    addEventListener('keydown', e => { if (e.key === 'Escape' && drag && cancel()) { e.preventDefault(); e.stopImmediatePropagation(); flush(); } }, true);
     const flush = () => { this.busy = false; if (this.pending) this.render(visible(true)); }; // 126: apply what came in during the drag
     const up = async e => {
       pts.delete(e.pointerId); b.classList.remove('panning');
+      if (e.type === 'pointercancel' && cancel()) { if (!pts.size) flush(); return; }
       if (pts.size < 2) pinch = null;
       if (pts.size) return;
       const d = drag; drag = null; if (!d) return flush();
@@ -6230,8 +6458,8 @@ const Board = {
       if (!d.card && !d.moved && !d.grab && e.type === 'pointerup' && !d.mods && Link.sel.size && !S.linkFrom) return Link.end(); // a click on empty space lets the selection go
       if (d.tile && !d.moved) return this.zoomMonth(d.tile);
       if (d.resize) { const i = byId(d.resize.dataset.id); if (!i) return;
-        if (d.note) { if (d.w && (d.w !== i.w || d.h !== i.h)) { const m = this.M?.get(i.id); if (m) m.w = d.w; await upsert([{ ...i, w: d.w, h: d.h }]); } return; }
-        if (d.fs && d.fs !== i.fs) await upsert([{ ...i, fs: d.fs }]); return; }
+        if (d.note) { if (d.w && (d.w !== i.w || d.h !== i.h)) { const m = this.M?.get(i.id); if (m) m.w = d.w; Ink.rec({ set: i.id, from: { w: i.w, h: i.h }, to: { w: d.w, h: d.h } }); await upsert([{ ...i, w: d.w, h: d.h }]); } return; }
+        if (d.fs && d.fs !== i.fs) { Ink.rec({ set: i.id, from: { fs: i.fs }, to: { fs: d.fs } }); await upsert([{ ...i, fs: d.fs }]); } return; }
       if (!d.card || !d.card.isConnected) return Motion.drop();
       if (!d.moved) { if (e.type !== 'pointerup' || Ctx.el && !Ctx.el.hidden) return; // 138: a long press opened the card menu, the finger lifting must not open the card too
         if (S.linkFrom) return Link.pick(d.card.dataset.id); // 138: "Bağla…" is waiting for the other card
@@ -6242,13 +6470,23 @@ const Board = {
         return openItem(d.card.dataset.id); }
       d.card.classList.remove('dragging'); Motion.drop(d.card); // 142: settle + a calm sheen
       const i = byId(d.card.dataset.id); if (!i) return;
-      setPos(i, { x: Math.round(d.card.offsetLeft), y: Math.round(d.card.offsetTop) });
+      const from = posOf(i); this.place(i, Math.round(d.card.offsetLeft), Math.round(d.card.offsetTop)); const h = Ink.rec({ mv: [{ id: i.id, k: posKey(), from, to: posOf(i) }] });
       d.card.classList.remove('auto'); d.card.style.height = '';
       const m = this.M?.get(i.id), p = posOf(i); if (m) Object.assign(m, { x: p.x, y: p.y, auto: false, h: m.h + 40 });
       await this.savePos([i]); // only this card moves; the day columns stay where they are
+      if (e.pointerType !== 'mouse') toast('Kart taşındı', 3500, 'layers', { label: 'Geri al', fn: () => Ink.step(true, h) }); // a finger that meant to slide the board takes a card along easily, and a phone has no Ctrl+Z
     };
     b.addEventListener('pointerup', up); b.addEventListener('pointercancel', up);
-    b.addEventListener('dblclick', e => { const c = e.target.closest('.bcard.sticky'); if (c) return Ink.edit(c, e); if (S.tool === 'select' && !e.target.closest('.bcard')) Ink.sticky('note', e); });
+    let dn = [], own = e => b.contains(e.target) && !e.target.closest('.bcard,#months,button,a,input,textarea');
+    addEventListener('pointerdown', e => { dn = [dn[1], own(e)]; }, true); // a button that went away under the first click ("Süzgeci kaldır") does not count as an empty place
+    b.addEventListener('mousedown', e => { if (e.target.closest('.bcard.editing') && !e.target.closest('.st-body')) e.preventDefault(); });
+    b.addEventListener('dblclick', e => { // 217: the board holds the pointer, so e.target is always the board: a double click on a note used to open a second note on top of it
+      const el = document.elementFromPoint(e.clientX, e.clientY); if (!el || !b.contains(el) || S.linkFrom || document.querySelector('dialog[open]')) return;
+      const c = el.closest('.bcard'); if (c) return void (c.classList.contains('sticky') && Ink.edit(c, e));
+      if (BoardLite.on()) { // far out the cards are only painted: what was painted under the pointer comes near (a note opens), nothing new is put on it
+        const [x, y] = Ink.at(e); let m; for (const q of this.M.values()) if (x >= q.x && x <= q.x + (q.i.sticky === 'text' ? 200 : q.w) && y >= q.y && y <= q.y + (q.auto ? q.h : this.est(q.i))) m = q;
+        if (m) { Ink.near(e); const c = this.mounted.get(m.i.id); if (c && m.i.sticky) Ink.edit(c, e); return; } }
+      if (S.tool === 'select' && dn[0] && dn[1] && !el.closest('#months,button,a,input,textarea')) Ink.sticky('note', e); });
     Ink.init();
     b.addEventListener('click', e => { const o = e.target.closest('.b-open'); if (o) { e.stopPropagation(); OnBoard.close(); return openItem(o.closest('[data-id]').dataset.id); } // 145: the corner button opens the record window
       const a = e.target.closest('.act'); if (a) { e.stopPropagation(); itemAction(a.dataset.a, a.closest('[data-id]').dataset.id); } });
@@ -6275,7 +6513,10 @@ const Board = {
       if (e.pointerType === 'touch' || e.sourceCapabilities?.firesTouchEvents) return; this.rangeMenu($('#rangeBtn'), e.clientX, e.clientY); });
     $('#boardBtn').onclick = e => this.boardMenu(e.currentTarget);
     try { S.board = localStorage.getItem('hn-board') || null; } catch { }
-    addEventListener('resize', () => { if (S.view === 'board' && !Ink.cur && !$('#board').hidden && !this.anyVisible()) this.fit(false); });
+    let ww = innerWidth, wh = innerHeight; addEventListener('resize', () => { const turned = innerWidth !== ww && (ww > wh) !== (innerWidth > innerHeight), dx = (innerWidth - ww) / 2, dy = (innerHeight - wh) / 2; ww = innerWidth; wh = innerHeight;
+      if (S.view !== 'board' || Ink.cur || $('#board').hidden) return;
+      if (turned && S.cam) { this._wh = null; S.cam.x += dx; S.cam.y += dy; this.apply(); } // 220: the phone turned on its side: the same card in the middle
+      if (!this.anyVisible()) this.fit(false); });
     $('#tidyBtn').onclick = () => this.tidy();
     $('#months').addEventListener('click', e => { const t = e.target.closest('[data-month]'); if (t) this.zoomMonth(t.dataset.month); });
   },
@@ -6430,7 +6671,7 @@ const AI = {
   // 148: a big import is organized only after a yes: "~N token tutar, başlatayım mı?" (also in Settings until started)
   held() { return S.settings.importHold ? S.items.filter(i => i.pending && !i.deleted && i.archive) : []; },
   estTok(list) { return list.reduce((n, i) => n + 70 + Math.ceil(((i.archive ? (i.text || '').slice(0, 500) : (i.text || '').slice(0, 900)).length + (i.title || '').length + (i.url || '').length) / 3.6), 0) + Math.ceil(list.length / 60) * 2000; },
-  holdAsk() { const h = this.held(); if (!h.length) return this.holdGo();
+  holdAsk() { if (Easy.noAi()) return; /* 173: no AI, nothing to spend */ const h = this.held(); if (!h.length) return this.holdGo();
     toast(`${h.length} içe aktarılan kayıt bekliyor · düzenlemek ~${kTok(this.estTok(h))} token tutar`, 20000, 'spark', { label: 'Başlat', fn: () => this.holdGo() }); },
   async holdGo() { if (!S.settings.importHold) return; S.settings.importHold = false; await DB.put('kv', S.settings, 'settings'); this.kick(); },
   async usage() { try { return S.bridgeOk ? await this.call('/usage', null, 8000) : null; } catch { return null; } },
@@ -6571,13 +6812,13 @@ const AI = {
     if (Plan.is(q)) return Plan.make(q); // 93: "… için pano hazırla"
     const box = $('#answer'); box.hidden = false; document.body.classList.add('answering');
     const head = `<div class="a-head">${ic('spark', 'sm')}<span>${aiName()}</span><span class="q">· ${esc(q)}</span><button data-copy title="Cevabı kopyala" style="margin-left:auto">${ic('copy', 'sm')}</button><button data-close title="Kapat" style="margin-left:0">${ic('x', 'sm')}</button></div>`;
-    if (!S.bridgeOk && !(await this.health())) { box.innerHTML = head + `<div class="txt">${claudeOff()}</div>`; return; }
+    if (Easy.noAi() || (!S.bridgeOk && !(await this.health()))) { box.innerHTML = Easy.on ? Easy.reply(q) : head + `<div class="txt">${claudeOff()}</div>`; Easy.answered(); return; } // 173: found in the records themselves
     box.innerHTML = head + '<div class="skel" style="width:90%"></div><div class="skel" style="width:75%"></div><div class="skel" style="width:55%"></div>';
     const tok = this._askTok = {};
     try {
       const r = await this.call('/ask', { question: q, items: this.pick(q) });
       if (this._askTok !== tok) return; // a newer question is on screen
-      Parts.show(box, head, q, r);
+      Parts.show(box, head, q, r); Easy.answered();
     } catch (e) { if (this._askTok === tok) box.innerHTML = head + `<div class="txt" style="color:var(--danger)">Hata: ${esc(e.message)}</div>`; }
   },
   suggest() {
@@ -6610,7 +6851,7 @@ const AI = {
       const r = await this.call('/tags', { tags: [...counts] });
       const map = new Map((r.map || []).map(x => [x.from, (x.to || '').toLowerCase().replace(/^#/, '').trim()]));
       const changed = alive().filter(i => (i.tags || []).some(t => map.has(t) && map.get(t) !== t)).map(i => ({
-        ...i, tags: [...new Set(i.tags.map(t => map.has(t) ? map.get(t) : t).filter(Boolean))].slice(0, 3) }));
+        ...NtsAutoTag.rename(i, map), tags: [...new Set(i.tags.map(t => map.has(t) ? map.get(t) : t).filter(Boolean))].slice(0, 3) }));
       if (changed.length) await upsert(changed);
       if (S.filter.tag && map.has(S.filter.tag)) S.filter.tag = map.get(S.filter.tag) || null;
       const after = new Set(alive().flatMap(i => i.tags || []));
@@ -6770,7 +7011,7 @@ const Parts = {
     if (a.do === 'todo') return Todo.add([a.text]);
     if (a.do === 'plan') return Plan.make(this.cur.q, this.ids(this.cur.src));
     if (a.do === 'board') { const list = a.ids.map(byId).filter(Boolean); await upsert(list.map(i => ({ ...i, onBoard: true })));
-      return toast(`${list.length} kayıt panoya kondu`, 3000, 'board', { label: 'Panoya git', fn: () => { closeAnswer(); S.board = 'main'; setView('board'); } }); }
+      return toast(`${list.length} kayıt panoya kondu`, 3000, 'board', { label: 'Panoya git', fn: () => { closeAnswer(); S.board = 'main'; Board.cams.clear(); setView('board'); } }); }
     if (a.do === 'save') { const t = this.text(); const r = await addFromInput({ text: t, source: 'note' }); if (Array.isArray(r) && r[0]) toast('Cevap not olarak kaydedildi', 3000, 'note', { label: 'Aç', fn: () => openItem(r[0].id) }); }
   },
   async check(el) { // a ticked row: a real task flips its todo, a loose row only changes on screen
@@ -7919,7 +8160,7 @@ async function saveSettings() {
 function fitHud() {
   const b = $('#filterBtn'), l = $('#filterLbl'), c = document.querySelector('.hud-c'); if (!b || !l || !c) return;
   l.style.maxWidth = ''; if (!b.offsetWidth) return;
-  const over = b.getBoundingClientRect().right + 8 - c.getBoundingClientRect().left;
+  const over = b.getBoundingClientRect().right + 8 - (c.offsetWidth ? c : document.querySelector('.hud-r')).getBoundingClientRect().left; // 174: on the plain screen the views stand at the bottom
   if (over > 0) l.style.maxWidth = Math.max(24, l.offsetWidth - over) + 'px';
 }
 addEventListener('resize', () => requestAnimationFrame(fitHud));
@@ -7928,7 +8169,7 @@ function setTheme(t) {
   try { localStorage.setItem('hn-theme', t); } catch { }
   const bg = getComputedStyle(document.body).getPropertyValue('--bg').trim();
   document.querySelectorAll('meta[name="theme-color"]').forEach(m => m.content = bg);
-  AICur.mine();
+  AICur.mine(); if (S.cam) BoardLite.draw(); // 219: the far-away cards are a picture: painted again in the new colours
 }
 // 121: glass look. Stored per device (hn-glass = 1/0); off on slow phones, without backdrop-filter, or with "reduce transparency"
 const Glass = {
@@ -7989,7 +8230,7 @@ const contrastText = hex => { const n = parseInt(hex.slice(1), 16), l = (.299 * 
 const onPhone = () => /Android|iPhone|iPad/.test(navigator.userAgent);
 const BRIDGE_CMD = 'systemctl --user start hizli-note-bridge';
 // one plain sentence for "Claude is off", depending on the device
-const claudeOff = () => onPhone() ? 'Bilgisayar kapalı ya da köprü çalışmıyor.' : '' + aiName() + ' bağlı değil: bilgisayardaki Nts köprüsü kapalı. Ayarlar → ' + aiName() + '.';
+const claudeOff = () => onPhone() ? 'Bilgisayar kapalı ya da köprü çalışmıyor.' : '' + aiName() + ' bağlı değil: bilgisayardaki Nts köprüsü kapalı. Ayarlar → Gelişmiş → Köprü.';
 function claudeBlock() {
   const n = S.items.filter(i => i.pending && !i.deleted && !(S.settings.importHold && i.archive)).length; // 148: held imports are not "in the queue"
   if (S.bridgeOk) return `<div class="set-row static">${ic('cpu')}<span><span class="dot ok"></span>${aiName()} bağlı<small>${n ? `${n} kayıt sırada, arka planda düzenleniyor` : 'Kayıtları düzenler, sorularına cevap verir (kutuda Tab)'}${S.via === 'relay' ? ' · bilgisayar üzerinden, şifreli' : ''}</small></span></div>`
@@ -8021,9 +8262,6 @@ function openSettings(page = 'main') {
         <div class="acct-btns"><button class="btn secondary" data-do="sync">${ic('cloud', 'sm')}Şimdi senkronla</button>${lockBtn}<button class="btn danger" data-do="signout">Çıkış yap</button></div>`
       : `<p class="hint acct-warn">${ic('cloud', 'sm')}<span><b>Kayıtların yalnız bu tarayıcıda</b> (${alive().length} kayıt, ${esc(location.host)}). Başka bir tarayıcı profili ya da adres bunları görmez; kaybolmasın diye Google ile gir.</span></p><p class="hint">Telefonda ve bilgisayarda aynı Google hesabıyla gir, kayıtlar ikisinde de görünsün.${locked ? ' Şifre açık olduğu için sunucuya şifreli gider.' : ''}</p><div class="acct-btns">${gBtn}${lockBtn}</div>`}
       ${lockHtml}
-      ${(() => { const l = Repo.link(), pc = BridgeLink.local();
-        return l ? `<div class="set-row static">${ic('folder')}<span>Dosyalar: GitHub · ${esc(l.login)}<small>${(l.repos || []).map(r => esc(r.split('/')[1])).join(', ') || 'ilk dosyada repo açılır'}${S.repoKB ? ` · ${Math.round(S.repoKB / 1024)} MB / 900 MB` : ''}. Dolunca yenisi kendiliğinden açılır.</small></span></div>`
-          : `<div class="set-row static">${ic('folder')}<span>Dosyalar<small>${pc ? 'Fotoğraf, video ve PDF\'ler senin private GitHub repolarında dursun (nts-files-1, -2…). Bir kez bağla, telefon da Google ile girince kendiliğinden kullanır.' : 'Bilgisayarda GitHub bağlanınca telefon da kendiliğinden kullanır.'}</small></span></div>${pc ? `<div class="row"><button class="btn secondary" data-do="ghconnect">${ic('folder', 'sm')}GitHub'ı bağla</button></div>` : ''}`; })()}
     </div>
     <div class="set-sec"><h4>Görünüm</h4>
       <div class="set-line"><span>Tema</span><div class="seg sm"><button data-do="light" class="${dark ? '' : 'on'}">${ic('sun', 'sm')}Açık</button><button data-do="dark" class="${dark ? 'on' : ''}">${ic('moon', 'sm')}Koyu</button></div></div>
@@ -8032,6 +8270,7 @@ function openSettings(page = 'main') {
       <div class="set-line look-line"><span>Yüzeyler</span></div>${Glass.pick()}
       <div class="set-line d-only"><span>Pano imleci</span><div class="seg sm"><button data-mycur="0" class="${S.settings.myCursor ? '' : 'on'}" aria-pressed="${!S.settings.myCursor}">Sistem</button><button data-mycur="1" class="${S.settings.myCursor ? 'on' : ''}" aria-pressed="${!!S.settings.myCursor}">${curSvg('currentColor', 14)}Nts</button></div></div>
       <div class="set-line f-set"><span>Klasör stili</span><div class="seg sm">${Folders.STYLES.map(([k, l]) => `<button data-fstyle="${k}" class="${Folders.style() === k ? 'on' : ''}" aria-pressed="${Folders.style() === k}">${l}</button>`).join('')}</div></div>
+      ${Easy.settings()}
       ${AIF.on() ? `<button class="set-row" data-fregroup>${ic('spark')}<span>Anlam klasörlerini yeniden grupla<small>${AIF.list.length} klasör, kayıtlarına bakarak cihazında gruplanır; adları ${aiName()} verir</small></span></button>` : ''}
       ${(Folders.cfg().hide || []).length ? `<button class="set-row" data-fshow>${ic('eye')}<span>Gizli klasörleri geri getir (${Folders.cfg().hide.length})<small>${esc(Folders.cfg().hide.map(k => Folders.label(k)).slice(0, 4).join(', '))}</small></span></button>` : ''}
       <button class="set-row" data-do="a11y">${ic('eye')}<span>Erişilebilirlik<small>Yazı boyutu, yüksek kontrast, büyük dokunma, hareketi azalt</small></span>${ic('chev', 'sm')}</button>
@@ -8039,10 +8278,9 @@ function openSettings(page = 'main') {
     </div>
     <div class="set-sec"><h4>Yapay zekâ</h4>
       <button class="set-row" data-do="aipick">${ic('spark')}<span>Kullanılan: ${aiName()}<small>Claude, Codex ya da Gemini: kayıtları düzenleyen ve soruları cevaplayan</small></span>${ic('chev', 'sm')}</button>
-      <div class="set-line tok-line"><span>Token harcaması<small id="tokMsg">${S.bridgeOk ? 'ölçülüyor…' : 'Köprü kapalıyken ölçülmez'}</small></span><div class="seg sm" role="group" aria-label="Günlük sınır">${[[200000, '200 bin'], [1000000, '1 milyon'], [0, 'Sınırsız']].map(([v, l]) => `<button data-tokcap="${v}" aria-pressed="false">${l}</button>`).join('')}</div></div>
       ${AI.held().length ? `<button class="set-row" data-do="imphold">${ic('spark')}<span>${AI.held().length} içe aktarılan kayıt bekliyor<small>Düzenlemek ~${kTok(AI.estTok(AI.held()))} token tutar · başlat</small></span>${ic('chev', 'sm')}</button>` : ''}
+      ${AutoTag.row()}
       <button class="set-row" data-do="sem">${ic('search')}<span>Anlamsal arama: ${Sem.on() ? 'açık' : 'kapalı'}<small id="semMsg">${esc(Sem.say())}</small></span></button>
-      <div id="claudeBox">${claudeBlock()}</div>
     </div>
     <div class="set-sec">
       <div class="set-line morn-line"><span>Sabah özeti<small>Dünkü kayıtlar + bugünün görevleri, günde bir kez</small></span><div class="seg sm"><button data-morn="off" class="${Morning.at() ? '' : 'on'}" aria-pressed="${!Morning.at()}">Kapalı</button><label class="m-at${Morning.at() ? ' on' : ''}"><input type="time" id="mornAt" aria-label="Sabah özeti saati" value="${esc(Morning.at() || '08:00')}"></label></div></div>
@@ -8051,11 +8289,20 @@ function openSettings(page = 'main') {
       <button class="set-row" data-do="morning">${ic('sun')}<span>Sabah özetini şimdi göster<small>${Morning.at() ? `Her gün ${esc(Morning.at())}'den sonra ilk açılışta${onPhone() ? '; yüklü uygulamada kapalıyken bildirim' : '; bilgisayarda köprü bildirir'}` : 'Kapalı'}</small></span>${ic('chev', 'sm')}</button>
       <button class="set-row" data-do="cmdk">${ic('search')}<span>Komut paleti<small>Her şey tek yerden: görünüm, pano, etiket, kayıt${onPhone() ? '' : ' · <kbd>Ctrl</kbd> <kbd>K</kbd>'}</small></span>${ic('chev', 'sm')}</button>
       <button class="set-row d-only" data-do="keys">${ic('kbd')}<span>Klavye kısayolları<small>Her yerde <kbd>?</kbd> tuşu da açar</small></span>${ic('chev', 'sm')}</button>
-      <button class="set-row" data-do="tour">${ic('spark')}<span>Nasıl kullanılır?<small>6 adımlık kısa tur</small></span>${ic('chev', 'sm')}</button>
+      <button class="set-row" data-do="tour">${ic('spark')}<span>Nasıl kullanılır?<small>${Tour.steps().length} adımlık kısa tur</small></span>${ic('chev', 'sm')}</button>
       <button class="set-row" data-do="lists">${ic('flag')}<span>Listeler<small>${aiOf()} doldurduğu listelerin adı ve görünürlüğü</small></span>${ic('chev', 'sm')}</button>
       <button class="set-row" data-do="move">${ic('upload')}<span>Kayıtları taşı<small>WhatsApp, Keep, Notion, Evernote… içe aktar, yedek indir, geri yükle</small></span>${ic('chev', 'sm')}</button>
     </div>
-    <details class="adv"><summary>${ic('chev', 'sm')}Gelişmiş</summary>
+    <details class="adv"${openSettings.adv ? ' open' : ''}><summary>${ic('chev', 'sm')}Gelişmiş<small>Köprü, GitHub, bakım</small></summary>
+      <div class="set-sec"><h4>Köprü</h4>
+        <div id="claudeBox">${claudeBlock()}</div>
+        <div class="set-line tok-line"><span>Token harcaması<small id="tokMsg">${S.bridgeOk ? 'ölçülüyor…' : 'Köprü kapalıyken ölçülmez'}</small></span><div class="seg sm" role="group" aria-label="Günlük sınır">${[[200000, '200 bin'], [1000000, '1 milyon'], [0, 'Sınırsız']].map(([v, l]) => `<button data-tokcap="${v}" aria-pressed="false">${l}</button>`).join('')}</div></div>
+      </div>
+      <div class="set-sec"><h4>GitHub</h4>
+      ${(() => { const l = Repo.link(), pc = BridgeLink.local();
+        return l ? `<div class="set-row static">${ic('folder')}<span>Dosyalar: GitHub · ${esc(l.login)}<small>${(l.repos || []).map(r => esc(r.split('/')[1])).join(', ') || 'ilk dosyada repo açılır'}${S.repoKB ? ` · ${Math.round(S.repoKB / 1024)} MB / 900 MB` : ''}. Dolunca yenisi kendiliğinden açılır.</small></span></div>`
+          : `<div class="set-row static">${ic('folder')}<span>Dosyalar<small>${pc ? 'Fotoğraf, video ve PDF\'ler senin private GitHub repolarında dursun (nts-files-1, -2…). Bir kez bağla, telefon da Google ile girince kendiliğinden kullanır.' : 'Bilgisayarda GitHub bağlanınca telefon da kendiliğinden kullanır.'}</small></span></div>${pc ? `<div class="row"><button class="btn secondary" data-do="ghconnect">${ic('folder', 'sm')}GitHub'ı bağla</button></div>` : ''}`; })()}
+      </div>
       <div class="set-sec">
         <button class="set-row" data-do="tags">${ic('hash')}<span>Konuları sadeleştir<small>${aiName()} benzer konuları birleştirir</small></span></button>
         <button class="set-row" data-do="organize">${ic('spark')}<span>Bekleyenleri şimdi düzenle</span></button>
@@ -8088,10 +8335,12 @@ function openSettings(page = 'main') {
       <label class="switch" title="Sol çubukta göster"><input type="checkbox" data-lshow="${k}" ${listHidden(k) ? '' : 'checked'}><span></span></label></div>`).join('')}</div>`;
   const wasOpen = m.open;
   if (wasOpen) saveSettings(); // keep what was typed before redrawing
-  m.innerHTML = `<div class="d-body" tabindex="-1">${page === 'move' ? move : page === 'mig' ? Mig.page(head) : page === 'obsidian' ? ObsVault.page(head) : page === 'a11y' ? A11y.page(head) : page === 'lists' ? listsPage : page === 'dups' ? Dups.page(head) : main}</div>`;
+  m.innerHTML = `<div class="d-body" tabindex="-1">${page === 'move' ? move : page === 'mig' ? Mig.page(head) : page === 'obsidian' ? ObsVault.page(head) : page === 'a11y' ? A11y.page(head) : page === 'lists' ? listsPage : page === 'autotag' ? AutoTag.page(head) : page === 'dups' ? Dups.page(head) : main}</div>`;
+  { const av = m.querySelector('details.adv'); if (av) av.ontoggle = () => { openSettings.adv = av.open; }; } // 176: stays open over a redraw (Bağlan, GitHub'ı bağla)
   if (page === 'dups') Dups.run();
   if (page === 'mig') Mig.bind(m); // 107d
   if (page === 'obsidian') ObsVault.bind(m); // 107j
+  if (page === 'autotag') AutoTag.bind(m); // 192b
   if (page === 'main' && Cloud.on()) Cloud.count().then(n => { const e = m.querySelector('#cloudCnt'); if (!e) return; e.textContent = n == null ? '?' : n + ' kayıt'; // 163
     const here = alive().length; if (n != null && n + 3 < here) { e.classList.add('low'); e.title = 'Bazı kayıtlar henüz buluta gitmedi: Şimdi senkronla'; } });
   const setList = (k, ch) => { st.lists = { ...(st.lists || {}) }; st.lists[k] = { ...(st.lists[k] || {}), ...ch }; DB.put('kv', S.settings, 'settings'); render(); };
@@ -8114,7 +8363,7 @@ function openSettings(page = 'main') {
     if (e.target.closest('[data-morn="off"]')) { Morning.set('').then(openSettings); return; } // 95b
     const wk = e.target.closest('[data-week]'); if (wk) { S.settings.noWeek = wk.dataset.week === 'off'; DB.put('kv', S.settings, 'settings').then(() => openSettings()); return; } // 191
     const mc = e.target.closest('[data-mycur]'); if (mc) { S.settings.myCursor = mc.dataset.mycur === '1'; DB.put('kv', S.settings, 'settings').then(() => { AICur.mine(); openSettings(); }); return; }
-    const tc = e.target.closest('[data-tokcap]'); if (tc) { try { await AI.call('/usage-conf', { cap: +tc.dataset.tokcap }, 8000); AI._limitTill = 0; AI._limitSaid = false; AI.kick(); } catch { toast(claudeOff(), 3000, 'cpu'); } return openSettings(); } // 148
+    const tc = e.target.closest('[data-tokcap]'); if (tc) { try { await AI.call('/usage-conf', { cap: +tc.dataset.tokcap }, 8000); AI._limitTill = AutoTag.till = 0; AI._limitSaid = false; AI.kick(); } catch { toast(claudeOff(), 3000, 'cpu'); } return openSettings(); } // 148
     const fs = e.target.closest('[data-fstyle]'); if (fs) { Folders.set(c => c.style = fs.dataset.fstyle).then(openSettings); return; }
     if (e.target.closest('[data-fregroup]')) { AIF.ask(true); toast('Klasörler yeniden gruplanıyor…', 2500, 'spark'); return; }
     if (e.target.closest('[data-fshow]')) { Folders.set(c => c.hide = []).then(openSettings); return; }
@@ -8123,6 +8372,7 @@ function openSettings(page = 'main') {
     else if (d === 'move') openSettings('move');
     else if (d === 'a11y') openSettings('a11y');
     else if (d === 'dups') Dups.open();
+    else if (d === 'autotag') openSettings('autotag'); // 192b
     else if (d === 'mig') Mig.open();
     else if (d === 'imphold') { await AI.holdGo(); toast(`${aiName()} içe aktarılanları düzenliyor`, 2500, 'spark'); openSettings(); } // 148
     else if (d === 'lists') openSettings('lists');
@@ -8168,7 +8418,7 @@ function openSettings(page = 'main') {
       await Lock.enable(p); toast('Şifre kondu', 2500, 'check'); openSettings();
     } else if (d === 'unlock-off') { await Lock.disable(); toast('Şifre kaldırıldı'); openSettings(); }
   };
-  m.onclose = async () => { await saveSettings(); AI.health(); Sync.schedule(); };
+  m.onclose = async () => { openSettings.adv = false; await saveSettings(); AI.health(); Sync.schedule(); };
   if (!wasOpen) Back.open(m);
 }
 
@@ -8176,30 +8426,30 @@ function openSettings(page = 'main') {
 function wire() {
   for (const [id, icn] of [['#clipIco', 'plus'], ['#micIco', 'mic'], ['#setIco', 'settings']]) $(id).innerHTML = ic(icn, 'sm');
   try { S.mode = localStorage.getItem('hn-mode') || 'note'; } catch { S.mode = 'note'; } // 103b: the last mode is remembered
-  if (!MODES.some(x => x[0] === S.mode)) S.mode = 'note';
-  renderModes(); updateSend(); addEventListener('resize', updateSend);
+  if (!MODES.some(x => x[0] === S.mode) || Box.on()) S.mode = 'note';
+  renderModes(); updateSend(); addEventListener('resize', autoGrow);
   $('#modes').onclick = e => { if (!e.target.closest('.m-b')) return; setMode(nextMode()); if (matchMedia('(hover: hover)').matches) $('#input').focus(); }; // 136: a tap = next mode (phone: no keyboard pops up)
   $('#saveBtn').onclick = submitBox;
-  new ResizeObserver(() => document.documentElement.style.setProperty('--dock-h', $('#composer').offsetHeight + 'px')).observe($('#composer'));
-  { const dk = $('#composer').closest('.dock'); if (dk) new ResizeObserver(() => document.documentElement.style.setProperty('--dock-full', dk.offsetHeight + 'px')).observe(dk); } // 101: the toast sits above the open search list / answer
+  new ResizeObserver(() => Easy.size()).observe($('#composer')); // --dock-h, --dock-full: the box + the phone's bottom tabs (174)
+  { const dk = $('#composer').closest('.dock'); if (dk) new ResizeObserver(() => Easy.size()).observe(dk); } // 101: the toast sits above the open search list / answer
   new ResizeObserver(() => { const w = $('#boardTools').offsetWidth; if (w) document.documentElement.style.setProperty('--bt-w', w + 'px'); }).observe($('#boardTools'));
   { const mb = $('#micBtn'); // 95a: Not → voice note (hold, or tap / tap); Ara → search by voice
     mb.addEventListener('pointerdown', e => { if (!Voice.here() && !Voice.on) return; if (e.button) return; e.preventDefault();
-      if (Voice.on) { Voice.dn = 0; return Voice.stop(); } Voice.dn = performance.now(); try { mb.setPointerCapture(e.pointerId); } catch { } Voice.start(); }); // capture: the box grows (time row) under the finger
+      if (Voice.on) { Voice.dn = 0; return Voice.stop(); } Voice.dn = performance.now(); try { mb.setPointerCapture(e.pointerId); } catch { } Voice.start(); }); // capture: the finger may slide off the button
     const up = () => { if (Voice.dn && Voice.on && performance.now() - Voice.dn > 450) Voice.stop(); Voice.dn = 0; };
     mb.addEventListener('pointerup', up); mb.addEventListener('lostpointercapture', up);
     mb.addEventListener('contextmenu', e => { if (Voice.here()) e.preventDefault(); });
     mb.onclick = e => { if (Voice.here() || Voice.on) { if (!e.detail) Voice.on ? Voice.stop() : Voice.start(); return; } Mic.toggle(); }; // keyboard: Enter/Space toggles
     addEventListener('keydown', e => { if (e.key === 'Escape' && Voice.on) { e.preventDefault(); e.stopPropagation(); Voice.stop(true); } }, true); }
-  $('#cHint').onclick = e => { if (e.target.closest('[data-vx]')) return Voice.stop(true); const m = e.target.closest('[data-mic]'); if (m) return Mic.setLang(m.dataset.mic); const b = e.target.closest('[data-mode]'); if (b) { setMode(b.dataset.mode); $('#input').focus(); } };
+  $('#cHint').onclick = e => { if (e.target.closest('[data-vx]')) return Voice.stop(true); if (e.target.closest('[data-micn]')) return Mic.next(); const b = e.target.closest('[data-mode]'); if (b) { setMode(b.dataset.mode); $('#input').focus(); } };
   const inp = $('#input');
   // one box: typing filters the list live, Enter saves, a question (ends with ?) goes to Claude
   let st, rt;
   inp.addEventListener('input', e => {
-    if (/^insert(Text|CompositionText)$/.test(e.inputType || '') && S.mode === 'note' && !S.attach.length && (inp.value === '/' || inp.value === '?')) { // 118: "/" Ara, "?" Sor
+    if (/^insert(Text|CompositionText)$/.test(e.inputType || '') && S.mode === 'note' && !S.attach.length && (inp.value === '/' || (inp.value === '?' && !Box.on()))) { // 118: "/" Ara, "?" Sor
       const m = inp.value === '/' ? 'find' : 'ask'; inp.value = ''; setMode(m);
     }
-    autoGrow(); clearTimeout(st); S.hitSel = -1; S.hitsOff = false;
+    Box.typed(); autoGrow(); clearTimeout(st); S.hitSel = -1; S.hitsOff = false;
     st = setTimeout(() => { S.q = inp.value.length < 200 ? inp.value : ''; S.searchOn = findMode() && !!S.q.trim(); if (findMode()) S.limit = 100; runSearch(); /* 147: in Not the list keeps its length (60→300 redrew 240 rows on the first key) */ /* 104g: a live search draws 100 rows (scrolling adds 300), so a redraw per key stays small */ updateSend(); render(); }, findMode() || !inp.value.trim() ? 80 : S.items.length > 2000 ? 320 : 120); // 147: in Not the "N benzer kayıt" chip waits for a pause (scoring 10k items each key was 20–80 ms)
     clearTimeout(rt); rt = setTimeout(() => { if (findMode() && S.hits?.size && S.q.trim()) Recent.add(S.q); }, 2500); // 104e: a search that rested with results is remembered
   });
@@ -8216,6 +8466,7 @@ function wire() {
     if (e.key === 'Enter' && !e.shiftKey && S.hitSel >= 0 && rows[S.hitSel]) { e.preventDefault(); const id = rows[S.hitSel].dataset.open; S.hitSel = -1; if (!ImgFind.on()) { Recent.add(S.q); Learn.add(S.q, id); } openItem(id); return; }
     if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && findMode() && Suggest.cur && Suggest.of(inp.value)) { e.preventDefault(); Suggest.cur = Suggest.of(inp.value); Suggest.pick(0); return; } // 104e
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submitBox(); }
+    if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey && Box.on()) { if (Box.cycle(e.shiftKey ? -1 : 1)) e.preventDefault(); return; } // 175: Tab = the next meaning; an empty box lets Tab move on
     if (e.key === 'Tab' && !e.ctrlKey && !e.altKey && !e.metaKey) { e.preventDefault(); setMode(nextMode(e.shiftKey ? -1 : 1)); } // 136: Tab / Shift+Tab always change the mode here; Esc leaves the box
     if (e.key === 'Escape') { if (S.mode !== 'note' && !inp.value) setMode('note'); clearBox(); inp.blur(); }
   });
@@ -8239,9 +8490,10 @@ function wire() {
     const zk = (e.ctrlKey || e.metaKey) && !e.altKey && (e.key.toLowerCase() === 'z' || e.key.toLowerCase() === 'y'), typing = e.target.closest('input,textarea,[contenteditable="true"],[contenteditable="plaintext-only"]');
     if (zk && !typing && S.view === 'board' && !document.querySelector('dialog[open]')) { // board: drawing history first
       const redo = e.key.toLowerCase() === 'y' || e.shiftKey;
-      if (redo ? Ink.fut.length : Ink.hist.length) { e.preventDefault(); Ink.step(!redo); return; }
+      const n = Ink.last(redo ? Ink.fut : Ink.hist); // 219: the last thing done is undone first, also when that was a deletion
+      if (n >= 0 && (redo || !S.undo || (S.undo._at || 0) < Ink.hist[n].t)) { e.preventDefault(); Ink.step(!redo); return; }
     }
-    if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey && S.undo && !e.target.closest('input,textarea')) { e.preventDefault(); undoDelete(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key === 'z' && !e.shiftKey && S.undo && !typing) { e.preventDefault(); undoDelete(); return; }
     if (e.target.closest('input,textarea,[contenteditable="true"],[contenteditable="plaintext-only"]') || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('dialog[open]')) return;
     if (e.key === '/') { e.preventDefault(); if (!findMode()) setMode('find'); inp.focus(); }
     else if (e.key === 'n' && S.view !== 'board') { e.preventDefault(); inp.focus(); }
@@ -8295,6 +8547,7 @@ function wire() {
     const ft = e.target.closest('[data-ftype]'); if (ft) { Object.assign(S.filter, { type: ft.dataset.ftype, star: false, list: null }); render(); return inp.focus(); }
     const fg = e.target.closest('[data-ftag]'); if (fg) { S.filter.tag = S.filter.tag === fg.dataset.ftag ? null : fg.dataset.ftag; render(); return inp.focus(); }
     const ac = e.target.closest('[data-ac]'); if (ac) return Suggest.pick(+ac.dataset.ac);
+    if (e.target.closest('[data-fmore]')) { S.fMore = !S.fMore; if (!S.fMore) S.qHelp = false; renderHits(); return inp.focus(); }
     if (e.target.closest('[data-qhelp]')) { S.qHelp = !S.qHelp; S.hitsOff = false; renderHits(); return inp.focus(); }
     const qx = e.target.closest('[data-qex]'); if (qx) { // 104e: an example / recent search / topic goes into the box
       const v = qx.dataset.qex, end = /:$/.test(v); inp.value = v + (end ? '' : ' '); S.q = inp.value; S.searchOn = true; S.hitSel = -1; S.hitsOff = false;
@@ -8340,7 +8593,7 @@ function wire() {
   ViewHide.init();
   Underlap.init();
   try { S.sortPrio = !!localStorage.getItem('hn-sortprio'); } catch { }
-  Ctx.init(); OnBoard.init(); Sel.init(); Rel.init(); Peek.init(); Read.init(); Remind.init(); Morning.init(); Week.init(); Status.init();
+  Ctx.init(); OnBoard.init(); Sel.init(); Rel.init(); Peek.init(); Read.init(); Remind.init(); Morning.init(); Week.init(); Status.init(); Easy.init(); Box.init(); Easy.apply();
   Todo.init();
   Pop.init();
   for (const id of ['#list', '#gallery', '#topics', '#empty']) $(id).addEventListener('click', e => {
@@ -8375,7 +8628,7 @@ function wire() {
   addEventListener('pagehide', () => Cloud.flush());
   addEventListener('focus', () => { if (!Cloud.on() || document.hidden || (Lock.conf && !Crypt.key)) return; if (now() - (Cloud._focusAt || 0) > 10e3) { Cloud._focusAt = now(); Cloud.schedule(); } Live.check(); });
   addEventListener('online', () => { Sync.paint(); Sync.schedule(); Live.check(); });
-  Board.init(); AICur.mine(); Back.init(); Folders.init(); Morph.init(); Native.init(); Cmd.init();
+  Board.init(); AICur.mine(); Back.init(); Keep.init(); Folders.init(); Morph.init(); Native.init(); Cmd.init();
 }
 // 130c: gallery ↔ board with the same cards: a picture on screen in both views flies from its old place to its new one
 // (one shared view-transition-name per card, at most 40 on screen), the rest cross-fade with the view as before.
@@ -8399,19 +8652,21 @@ const Fly = {
 function setView(v) {
   if (v === 'todo' && S.view !== 'todo') S.prevView = S.view;
   const ch = v !== S.view;
-  S._vfrom = S.view; if (ch) { S.cam = null; hideHits(); } S.view = v; try { localStorage.setItem('hn-view', v); } catch { } // same view again: keep the camera (render would skip and leave it empty)
+  if (ch && S.view === 'board') Board.leave(); if (ch) Keep.leave(S.view);
+  S._vfrom = S.view; if (ch) { S.cam = null; hideHits(); } S.view = v; if (ch && v === 'board') Board.back(); try { localStorage.setItem('hn-view', v); } catch { } // 219: back where you were. Same view again: keep the camera (render would skip and leave it empty)
   if (ch && document.startViewTransition && !reduced()) { // 94a: the old view cross-fades into the new one, the floating chrome stays still
     const h = document.documentElement, fly = Fly.from(S._vfrom, v); h.classList.add('vt');
     try { const vt = document.startViewTransition(() => { render(); renderNow(); try { fly?.to(); } catch { } }); vt.ready.catch(() => { }); vt.finished.catch(() => { }).finally(() => { h.classList.remove('vt'); fly?.done(); }); return; } catch { // a 2nd quick switch skips the 1st: not an error
     h.classList.remove('vt'); fly?.done(); }
   }
   render();
-  if (ch) { const el = $('#' + (v === 'board' ? 'board' : v === 'gallery' ? 'gallery' : v === 'todo' ? 'todo' : v === 'cal' ? 'cal' : 'list')); if (el) { el.classList.remove('vin'); void el.offsetWidth; el.classList.add('vin'); el.addEventListener('animationend', () => el.classList.remove('vin'), { once: true }); } } // 90: soft view change
+  if (ch) { const el = $('#' + (v === 'board' ? 'board' : v === 'gallery' ? 'gallery' : v === 'todo' ? 'todo' : v === 'cal' ? 'cal' : v === 'askv' ? 'askv' : 'list')); if (el) { el.classList.remove('vin'); void el.offsetWidth; el.classList.add('vin'); el.addEventListener('animationend', () => el.classList.remove('vin'), { once: true }); } } // 90: soft view change
 }
 async function reloadFromDB() {
   const items = await DB.all('items');
-  if (items.length === S.items.length && items.every(i => S.idx.has(i.id))) return;
-  S.items = items; S.idx.clear(); items.forEach(indexItem); runSearch(); render(); AI.kick(); Sync.schedule();
+  if (!S.loaded) return; const have = new Set(items.map(i => i.id)), gone = S.items.filter(i => !have.has(i.id) && now() - (i.updatedAt || 0) > 15e3); // 220: a changed text counts too, not only a new record; one being written right now stays
+  if (gone.length) { const g = new Set(gone.map(i => i.id)); S.items = S.items.filter(i => !g.has(i.id)); g.forEach(id => S.idx.delete(id)); }
+  if (!Keep.tabs.adopt(items)) { if (!gone.length) return; runSearch(); render(); } AI.kick(); Sync.schedule();
 }
 
 // 163b (sahip: "neden arşive? direkt göstersin, arşivsiz"): WhatsApp imports no longer go to the archive; the ones already in come out once
@@ -8434,7 +8689,7 @@ const Boot = {
       n += batch.length; const last = batch.at(-1).ts; if (batch.length < 2000 || last === after) break; after = last;
       render(); await new Promise(r => setTimeout(r, 0));
     }
-    S.loaded = true; render();
+    S.loaded = true; Keep.draft.load(); render(); Keep.late.load();
   },
 };
 (async function main() {
@@ -8454,6 +8709,7 @@ const Boot = {
   // open fast with thousands of items: the last 60 days first, the rest right after in big batches (search index in a worker)
   const cutoff = now() - 60 * 864e5;
   S.items = await DB.since(cutoff); S.items.forEach(indexItem);
+  await Easy.boot(() => DB.older(cutoff, null, 1)); // 173: a new browser starts with the plain screen
   S.limit = 60; // 94e: the first screen draws 60 rows (fast on a phone); scrolling adds 300 at a time as before
   wire(); render();
   await Boot.rest(cutoff);
@@ -8483,8 +8739,8 @@ const Boot = {
   AI.health(); setInterval(() => { if (!document.hidden) AI.health(); }, 20000);
   setTimeout(() => LinkMeta.run(), 4000); setTimeout(() => Sem.start(), 3000); /* 104f */ setInterval(() => { if (!document.hidden) LinkMeta.run(); }, 5 * 60e3);
   if (S.items.length) navigator.storage?.persisted?.().then(p => p || navigator.storage.persist()).catch(() => { }); // 171: ask the browser not to clear the records when the disk is full
-  setTimeout(() => Backup.run(), 40000); setInterval(() => Backup.run(), 3600e3);
+  AutoTag.init(); setTimeout(() => Backup.run(), 40000); setInterval(() => Backup.run(), 3600e3);
   Sync.paint(); Sync.count(); Sync.run(); Live.start(); let tick = 0; setInterval(() => { if (!document.hidden && (Cloud.on() || ++tick % 4 === 0)) Sync.schedule(); }, 30000);
-  AiPick.maybe(() => Tour.maybe()); setTimeout(weeklyUnseen, 6000); setTimeout(() => Clean.nudge(), 15000); setTimeout(() => Tidy.boot(), 25000); setTimeout(() => Trash.sweep(), 8000); setTimeout(() => Hues.backfill(), 12000); setTimeout(() => Inside.run(), 9000);
+  if (!Easy.on) Tour.maybe(); /* 173: nobody is asked to pick an AI at the start; Ayarlar → Yapay zekâ */ setTimeout(weeklyUnseen, 6000); setTimeout(() => Clean.nudge(), 15000); setTimeout(() => Tidy.boot(), 25000); setTimeout(() => Trash.sweep(), 8000); setTimeout(() => Hues.backfill(), 12000); setTimeout(() => Inside.run(), 9000);
   if (S.items.some(i => fileKind(i) === 'pdf')) (window.requestIdleCallback || setTimeout)(() => Prev.pdfLib());
 })();

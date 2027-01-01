@@ -54,6 +54,7 @@ const Status = {
     }
     // bridge: on the phone a closed PC is normal, on the PC it means nobody organizes and nobody answers
     if (S.bridgeOk) add('bridge', 'ok', 'Köprü', aiName() + ' bağlı', S.via === 'relay' ? 'Bilgisayarındaki köprüye şifreli bağlı.' : 'Kayıtları düzenliyor, sorulara cevap veriyor.');
+    else if (Easy.noAi()) add('bridge', 'idle', 'Yapay zekâ', 'bağlı değil', 'Nts onsuz da çalışır: kaydeder, bulur, kayıtlarından cevap verir. Bağlamak istersen: Gelişmiş → Köprü.'); // 174: a new user has no bridge, nothing is broken
     else if (onPhone()) add('bridge', 'idle', 'Köprü', 'bilgisayar kapalı', 'Bilgisayar açılınca kendiliğinden bağlanır.', btn('test', 'Yeniden dene'));
     else add('bridge', 'warn', 'Köprü', 'kapalı', `${aiName()} kayıtları düzenlemiyor ve Sor cevap vermiyor. Komutu terminale yapıştır.`, btn('copycmd', 'Komutu kopyala') + btn('test', 'Bağlan'));
     // files on GitHub

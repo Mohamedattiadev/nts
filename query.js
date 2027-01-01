@@ -324,6 +324,12 @@
   // a query without any syntax keeps the app's fast fuzzy word search
   const PLAIN = /["“/()|#:]|(^|\s)-\S|(^|\s)(OR|VEYA|أو|NOT|DEĞİL|ليس)(\s|$)|\S[*?]|[*?]\S/;
   const isPlain = q => !PLAIN.test(q);
+  // 215: "bu hafta #iş": a plain sentence with #tags in it. → { q: the sentence with the tags blanked (same letter positions), tags: "#iş" },
+  // null when there is no tag, no sentence, or any other syntax (then the query language reads all of it)
+  function tagged(q) {
+    const tags = []; const rest = String(q || '').replace(/(^|\s)(#[^\s#:|()"“/*?]+)(?=\s|$)/g, (m, a, t) => { tags.push(t); return a + ' '.repeat(t.length); });
+    return tags.length && rest.trim() && isPlain(rest) ? { q: rest, tags: tags.join(' ') } : null;
+  }
 
   // parse once → { test(item), sort, terms, warnings, deleted }
   function compile(q, c) {
@@ -547,6 +553,6 @@
     return best && { due: best.due, line: best.line };
   }
 
-  const api = { fold, compile, isPlain, natural, chipFilter, intent, near, content, wantsNum, answer, qsim, dhash, hamming, imgSim, ocrWords, dateIn, lex: q => lex(q, () => {}), parse: q => { const w = []; return { ast: parseTokens(lex(q, m => w.push(m)), m => w.push(m)), warnings: w }; }, dateRange, sizeRange, palette, hueWords, COLOR_OF: w => COLORS.get(fold(w)) || null, field: w => FIELDS.get(fold(w)) || null };
+  const api = { fold, compile, isPlain, tagged, natural, chipFilter, intent, near, content, wantsNum, answer, qsim, dhash, hamming, imgSim, ocrWords, dateIn, lex: q => lex(q, () => {}), parse: q => { const w = []; return { ast: parseTokens(lex(q, m => w.push(m)), m => w.push(m)), warnings: w }; }, dateRange, sizeRange, palette, hueWords, COLOR_OF: w => COLORS.get(fold(w)) || null, field: w => FIELDS.get(fold(w)) || null };
   if (typeof module === 'object' && module.exports) module.exports = api; else root.NtsQuery = api;
 })(typeof self !== 'undefined' ? self : this);

@@ -2,6 +2,7 @@
 // Run: python3 -m http.server 8790 --bind 127.0.0.1 &  then  node tools/test/status.e2e.mjs [durum|bildirim|hafta] [d|m]   (no word = all three, on desktop and phone; SHOTS=dir saves pictures)
 import assert from 'node:assert/strict';
 import { launch } from './pw.mjs';
+assert.match(process.argv[2] || '', /^(durum|bildirim|hafta|)$/, 'unknown part'); assert.match(process.argv[3] || '', /^[dm]?$/); // a typo must not pass as "nothing failed"
 const URL_ = process.env.NTS_URL || 'http://127.0.0.1:8790/', SHOTS = process.env.SHOTS, D = 864e5, errs = [], part = k => !process.argv[2] || process.argv[2] === k, skip = tag => process.argv[3] && process.argv[3] !== tag[0];
 let b = await launch(); let net = { cloud: 200, son: { last: { at: Date.now() - 2 * 3600e3, n: 40 } } };
 const UA = 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Mobile Safari/537.36';
@@ -26,12 +27,12 @@ if (part('durum')) for (const [mobile, theme] of [[false, 'light'], [false, 'dar
   await p.evaluate(() => Status.show()); await p.waitForTimeout(350); let x = await box(p);
   assert.equal(x.lv, 'warn'); assert.match(x.sum, /^Bulut: giriş yok/); await shot(p, 'st-signedout-' + tag); await p.keyboard.press('Escape'); await p.waitForTimeout(700);
   // everything fine
-  await signIn(p); await p.evaluate(async l => { await upsert([l]); await Backup.save({ day: dayKey(now()), at: now() - 36e5, n: 40 }); S.bridgeOk = true; AI.health = async () => true; }, link); await settle(p);
+  await signIn(p); await p.evaluate(async l => { await upsert([l]); await Backup.save({ day: dayKey(now()), at: now() - 36e5, n: 40 }); S.bridgeOk = true; AI.health = async () => true; AI.setOk = () => { }; }, link); await settle(p); // setOk: the real try made while the page opened can answer "closed" seconds later on a busy computer
   await p.evaluate(() => Status.show()); await p.waitForTimeout(700); x = await box(p); assert.equal(x.lv, 'ok', JSON.stringify(x)); assert.match(x.sum, /^Her şey yolunda/); assert.equal(x.wide, 0); assert.equal(x.small, 0); await shot(p, 'st-ok-' + tag);
   // the row follows while Settings is open: backup stops, the server too
-  await p.evaluate(() => Backup.save({ day: dayKey(now() - 5 * 864e5), at: now() - 5 * 864e5, n: 40 })); await p.evaluate(() => { S.bridgeOk = false; AI.dot(); }); await p.waitForTimeout(500); x = await box(p);
+  await p.evaluate(() => Backup.save({ day: dayKey(now() - 5 * 864e5), at: now() - 5 * 864e5, n: 40 })); await p.evaluate(() => { S.bridgeOk = false; AI.dot(); }); await p.waitForSelector('#stBox[data-lv=err]', { timeout: 9000 }); await p.waitForTimeout(100); x = await box(p);
   assert.equal(x.lv, 'err'); assert.match(x.sum, /^Yedek: 5 gün önce/); assert.equal(x.li.Köprü, mobile ? 'idle' : 'warn'); assert.ok(await p.evaluate(() => document.querySelector('#settingsBtn').hasAttribute('data-bad'))); await shot(p, 'st-late-' + tag);
-  net.cloud = 540; await settle(p); await p.waitForTimeout(400); x = await box(p); assert.equal(x.li.Bulut, 'err'); assert.match(x.sum, /\+\d/);
+  net.cloud = 540; await settle(p); await p.waitForFunction(() => [...document.querySelectorAll('#stBox li')].some(l => /^Bulut/.test(l.innerText.trim()) && l.dataset.lv === 'err'), null, { timeout: 9000 }); x = await box(p); assert.equal(x.li.Bulut, 'err'); assert.match(x.sum, /\+\d/);
   await p.keyboard.press('Escape'); await p.waitForTimeout(700);
   // Nts open: told once a day, "Bak" opens the row
   await p.evaluate(() => Status.tick()); assert.match(await p.innerText('#toast'), /Son yedek 5 gün önce/); await shot(p, 'st-toast-' + tag);

@@ -49,7 +49,7 @@
     <button class="chip m-only" id="filterBtn" title="Filtre"><span id="filterLbl">Tümü</span><svg class="i sm" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></button>
   </div>
   <!-- 157d: a project board: items that name the project but aren't on it -->
-  <div class="rel-chip" id="relChip" hidden><button class="rc-go" aria-haspopup="dialog" aria-expanded="false"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 3v4M17 5h4M5 17v4M3 19h4"/></svg><span class="rc-n"></span></button><button class="rc-x" aria-label="Bu öneriyi gizle" title="Gizle"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+  <div class="rel-n" id="relChip" hidden><button class="rc-go" aria-haspopup="dialog" aria-expanded="false"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 3v4M17 5h4M5 17v4M3 19h4"/></svg><span class="rc-n"></span></button><button class="rc-x" aria-label="Bu öneriyi gizle" title="Gizle"><svg class="i sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
   <div class="rel-pop" id="relPop" role="dialog" aria-label="İlgili kayıtlar" hidden></div>
   <!-- desktop: small vertical toolbar, left middle -->
   <nav class="rail d-only" id="rail" aria-label="Filtre"></nav>
@@ -88,6 +88,7 @@
       <div id="plane" class="plane"><svg id="wires" class="wires"></svg><svg id="ink" class="ink"></svg></div>
       <div id="months" class="months-grid" hidden></div>
     </div>
+    <div id="askv" class="empty askv" hidden></div>
     <div id="empty" class="empty" hidden></div>
   </main>
 
@@ -111,10 +112,10 @@
         <label class="c-btn" title="Dosya ekle"><span id="clipIco"></span><input id="fileInput" type="file" multiple hidden></label>
         <div id="modes" class="modes"></div>
         <textarea id="input" rows="1" placeholder="Not yaz…" enterkeyhint="send" dir="auto" autocomplete="off"></textarea>
+        <div id="cHint" class="c-hint" hidden></div>
         <button id="micBtn" type="button" class="c-btn mic" hidden><span id="micIco"></span></button>
         <button id="saveBtn" class="send" title="Kaydet (Enter)" disabled></button>
       </div>
-      <div id="cHint" class="c-hint" hidden></div>
     </section>
   </div>
 </div>
@@ -141,6 +142,12 @@
 <script src="boardlite.js" defer></script>
 <script src="health.js" defer></script>
 <script src="week.js" defer></script>
+<script src="lang.js" defer></script>
+<script src="guess.js" defer></script>
+<script src="easy.js" defer></script>
+<script src="merge.js" defer></script>
+<script src="keep.js" defer></script>
+<script src="autotag.js" defer></script>
 <script src="app.js" defer></script>
 <script src="export.js" defer></script>
 <script src="priv.js" defer></script>

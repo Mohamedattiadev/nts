@@ -357,5 +357,10 @@ eq('dateIn sürüm/fiyat', di('v1.2.3 price 12.50 sürüm 12.05'), null);
 eq('dateIn en yakını', di('Fatura 15.01.2027\nkonser 30.11.2026'), '2026-11-30');
 eq('dateIn satır', Q.dateIn('Bilet\nKonser 28.11.2026', NOW)?.line, 'Konser 28.11.2026');
 
+// 215: a sentence with a #tag
+eq('tagged', Q.tagged('bu hafta #iş'), { q: 'bu hafta    ', tags: '#iş' }); eq('tagged başta', Q.tagged('#iş #ev dün pdf'), { q: '        dün pdf', tags: '#iş #ev' });
+for (const q of ['#iş', 'bu hafta', '"bu hafta" #iş', 'bu hafta #iş OR #ev', 'tarih:bugün #iş', '-#iş dün']) eq('tagged yok ' + q, Q.tagged(q), null);
+eq('tagged yerleri', (t => Q.natural(t.q, { now: NOW }).chips.map(c => '#iş geçen hafta fatura'.slice(c.a, c.b)))(Q.tagged('#iş geçen hafta fatura')), ['geçen hafta']);
+
 console.log(`${pass} geçti, ${fail} kaldı`);
 process.exit(fail ? 1 : 0);
