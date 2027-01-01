@@ -174,6 +174,7 @@ body.board-view::after { display: none; }
 .send.ask { background: var(--accent); color: var(--accent-text); }
 .send.round { width: 40px; padding: 0; border-radius: 50%; }
 .composer.ask-mode { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft), 0 10px 30px rgb(0 0 0 / .18); }
+#input::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* a wider fallback font broke "Dinliyorum…" in two: the empty box grew and its buttons left the row */
 .c-hint { display: flex; align-items: center; gap: 6px; flex: 0 1 auto; align-self: center; min-width: 0; min-height: 40px; padding: 0 6px; white-space: nowrap; font-size: calc(12.5px * var(--fs, 1)); color: var(--text-2); animation: hintIn .18s ease-out; }
 .c-hint[hidden] { display: none; }
 .c-hint button { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; color: var(--text-2); background: var(--surface-2); font-size: calc(12.5px * var(--fs, 1)); font-weight: 500; }

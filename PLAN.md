@@ -1482,6 +1482,7 @@ Site:
 - [x] 216. (sahip, 2027-01-01) Boş ekran kalabalık; kayıtta süre ve İptal yeni satır açmasın; kutuya çok yazınca da düzgün dursun.
         (2027-01-01, sw v155) Boş ekran: tek düğme + altında "WhatsApp'tan içe aktar" (Ayarlar zaten sağ üstte). Kutu tek satır: süre + İptal yazının yerinde, dil / "benzer kayıt" / "sor" düğmeleri de aynı sırada (fitBox).
         Yazı sığmazsa kutunun tam genişliğini alır, düğmeler altında tek sıra; kutu boşalınca tek satıra döner. Bildirim, büyüyen kutuyu örtmez. Testi: tools/test/box.e2e.mjs (satir, uzun).
+        (sw v157) Inter yazı tipi yüklenmeyince "Dinliyorum…" iki satıra kırılıp düğmeleri kaydırıyordu (GitHub'daki ilk koşu buldu), düzeldi.
         Açık soru: içinde tek link olan uzun yazı, adı link olan bir kayda dönüşüyor (db.js itemsFromInput); uzun yazıda not olarak mı kalsın?
 - [x] 217. (sahip, 2027-01-01: "2 click basınca text notu yazıyorum ya o çok sıkıntılı, her açıdan her ihtimali de test et") Panoda çift tıkla yazılan not.
         (2027-01-01, sw v155) Bulunan ve düzeltilenler: not bitince bütün öbür kartlar yerinden kayıyordu (günler artık yerinde durur, sonra gelen günler notun çevresinden dolaşır: `amid`, Board.hold/avoid);

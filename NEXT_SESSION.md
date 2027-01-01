@@ -1,6 +1,6 @@
 ŞU ANKİ DURUM (2027-01-01 gece) — ÖNCE BUNU OKU; aşağıdaki eski hat kurallarıyla çelişirse burası geçerli:
 - ANA KLASÖRDE çalış (/home/ati/Attia-Pro/Projects/hizli_note, dal main). `tools/handoff.sh` ve A/B hatlarını sahip istemeden kullanma.
-- Birikmiş iş (173–176, 205, 202, 215–220, 192b) commit + push edildi: sw v156. Sonraki yayında VERSION v157 olur.
+- Birikmiş iş (173–176, 205, 202, 215–220, 192b) commit + push edildi: sw v156, hemen ardından v157 (GitHub'daki testin bulduğu küçük düzeltme). Sonraki yayında VERSION v158 olur.
 - COMMIT ve PUSH: o onay yalnız birikmiş iş içindi, bitti. Sonraki işlerde yeniden sor. Mesajda Claude imzası olmaz.
 - Köprüyü başlatma, durdurma, yeniden başlatma (sahibin sözüyle). Yapay zekâ işlerini gerçek köprüyle değil tools/tokbench/fake-claude.mjs ile dene.
 - Aynı klasörde başka oturum da dosya değiştirmiş olabilir: her dosyayı taze oku, yalnız kendi satırlarını değiştir, sw.js VERSION'a bak.
@@ -24,7 +24,8 @@ AMA sahibin kayıtlarında henüz ÇALIŞMIYOR: localhost:8787'de yalnız 3 dene
 - Pano yeri = {x,y,o,d,dx,dy} (Board.place / tieTo / stray), etiket düzeni ayrı: posBy['…~etiket']. Kamera: Board.leave / back / cams. Liste yeri, yarım yazı, yenileme, iki pencere: keep.js.
 
 TEST SONUCU (2027-01-01 gece, yayından önce): birim testlerin hepsi geçti. 57 tarayıcı parçasının 51'i ilk koşuda, kalan 6'sı tekrarında geçti. Biri gerçek hataydı (liste çizilmeden panoya dönünce pano kamerasız kalıyordu, düzeldi, testi stay.e2e.mjs'de);
-öbürleri yüktendi: testler artık sabit süre değil pano çizilene kadar bekler (drawn). Yayından sonraki sonuç: `gh run list`. Gerçek telefonda denenmedi.
+öbürleri yüktendi: testler artık sabit süre değil pano çizilene kadar bekler (drawn). GitHub'daki ilk koşuda 3 parça düştü: orada Inter yazı tipi yok, ölçüler değişiyor (kutudaki ipucu kırılıyordu, düzeldi; süzgeç denemesi kısa listede ölçüyordu, test düzeldi). Aynısını burada görmek için:
+FONTCONFIG_FILE ile yalnız liberation klasörünü gösteren bir ayar dosyası ver. Yayından sonraki sonuç: `gh run list`. Gerçek telefonda denenmedi.
 
 ----------------------------------------------------------------
 
