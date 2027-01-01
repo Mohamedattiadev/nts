@@ -29,7 +29,7 @@ await Promise.all(configs.map(async ([mobile, theme]) => {
   await p.click('#hits [data-clear]'); await ask('zzqqxx'); assert.ok((await p.innerText('#hits')).includes('ile ara'), 'nothing found: what to try is in sight'); assert.equal(await p.innerText('.f-cnt'), 'Kayıt yok'); await shot('none');
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0);
   if (!mobile) { // the tip: seen on hover, gone with the press, and it stays away while the pointer is still there
-    await p.fill('#input', ''); await p.evaluate(() => setMode('note')); await p.mouse.move(5, 400); await p.waitForTimeout(400); await p.hover('#micBtn'); await until('tip', () => !document.querySelector('.tip').hidden); await p.mouse.down(); await p.mouse.up(); await until('recording', () => document.querySelector('#vTime')?.textContent === '0:01');
+    await p.fill('#input', ''); await p.evaluate(() => setMode('note')); await p.mouse.move(5, 400); await p.waitForTimeout(400); await p.hover('#micBtn'); await until('tip', () => !document.querySelector('.tip').hidden); await p.mouse.down(); await p.mouse.up(); await until('recording', () => /^0:0[1-9]/.test(document.querySelector('#vTime')?.textContent));
     assert.ok(await p.evaluate(() => document.querySelector('.tip').hidden), 'the old tip came back'); await shot('tip'); await p.mouse.move(600, 300); await p.hover('[data-vx]'); await p.click('[data-vx]'); await p.mouse.move(600, 300); await p.waitForTimeout(400); await p.hover('#micBtn'); await until('the tip works again', () => !document.querySelector('.tip').hidden); }
   await c.close(); console.log('ok', process.argv[2] || '', tag);
 }));

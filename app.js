@@ -1958,6 +1958,7 @@ function renderNow() {
     if (Sem.w && Sem._of !== S.items) { Sem._of = S.items; Sem.sync(); } // 104f: changed items get new meaning numbers
     renderHits();
     if (same && S.view !== 'todo') {
+      if (S.view === 'board' && !S.cam && Board.M) { Board.fit(false); Board.cull(); } // back on the board before the other view was ever drawn: the cards are right, but the switch had cleared the camera
       if (!live) return;
       // 104g: with a big archive the page under the result window follows once the typing rests (280 ms), not on every key:
       // filtering / redrawing hundreds of rows costs 50–300 ms a key at 10k items, the result window alone ~10–40 ms

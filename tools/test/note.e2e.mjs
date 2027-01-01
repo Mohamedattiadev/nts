@@ -4,12 +4,14 @@
 import { launch } from './pw.mjs';
 const MOB = process.argv[3] === 'm', part = process.argv[2] || '1/1', [PN, OF] = /^\d+\/\d+$/.test(part) ? part.split('/').map(Number) : [1, 1], only = /^\d+\/\d+$/.test(part) ? '' : part;
 const b = await launch(), URL_ = process.env.NTS_URL || 'http://127.0.0.1:8790/';
+// a busy computer: until the board has its camera and its cards are on the screen (a fixed wait measured an empty board)
+const drawn = p => p.waitForFunction(() => S.view !== 'board' || S.cam && Board.M.size && document.querySelector('#plane .bcard'), null, { timeout: 15000 });
 async function open(n = 6, x = {}) {
   const c = await b.newContext(MOB ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Mobile Safari/537.36' } : { viewport: { width: 1366, height: 768 }, permissions: ['clipboard-read', 'clipboard-write'] });
   await c.route(u => !/^(127\.0\.0\.1|localhost)$/.test(u.hostname) || u.port === '8787', r => r.abort()); await c.routeWebSocket(/realtime/, () => { });
   await c.addInitScript(() => { for (const [k, v] of Object.entries({ 'hn-theme': 'light', 'hn-tour': '1', 'hn-ai': '1', 'hn-view': 'board' })) localStorage.setItem(k, v); });
   const p = await c.newPage(); p.errs = []; p.on('pageerror', e => p.errs.push(e.message)); await p.goto(URL_, { waitUntil: 'load' }); await p.waitForFunction(() => S.loaded);
-  await p.evaluate(async n => { AI.setOk = () => { }; const t = Date.now(); await upsert(Array.from({ length: n }, (_, k) => ({ id: 'n' + k, type: 'note', text: 'Kart ' + k, ts: t - k * 36e5 * 5, tags: [], source: 'manual', pending: false }))); setView('board'); }, n); await p.waitForTimeout(700); return [p, c];
+  await p.evaluate(async n => { AI.setOk = () => { }; const t = Date.now(); await upsert(Array.from({ length: n }, (_, k) => ({ id: 'n' + k, type: 'note', text: 'Kart ' + k, ts: t - k * 36e5 * 5, tags: [], source: 'manual', pending: false }))); setView('board'); }, n); await drawn(p); await p.waitForTimeout(700); return [p, c];
 }
 // an empty spot of the board at the current zoom
 const spot = p => p.evaluate(() => { const B = document.querySelector('#board'); for (let y = 160; y < innerHeight - 200; y += 24) for (let x = innerWidth > 800 ? 420 : 60; x < innerWidth - 120; x += 24) { let ok = true; for (const [dx, dy] of [[0, 0], [-90, -40], [90, 80], [-90, 80], [90, -40]]) { const e = document.elementFromPoint(x + dx, y + dy); if (!e || !B.contains(e) || e.closest('.bcard,#months,button')) { ok = false; break; } } if (ok) return [x, y]; } return null; });
