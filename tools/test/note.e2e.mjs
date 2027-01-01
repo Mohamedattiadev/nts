@@ -4,8 +4,8 @@
 import { launch } from './pw.mjs';
 const MOB = process.argv[3] === 'm', part = process.argv[2] || '1/1', [PN, OF] = /^\d+\/\d+$/.test(part) ? part.split('/').map(Number) : [1, 1], only = /^\d+\/\d+$/.test(part) ? '' : part;
 const b = await launch(), URL_ = process.env.NTS_URL || 'http://127.0.0.1:8790/';
-// a busy computer: until the board has its camera and its cards are on the screen (a fixed wait measured an empty board)
-const drawn = p => p.waitForFunction(() => S.view !== 'board' || S.cam && Board.M.size && document.querySelector('#plane .bcard'), null, { timeout: 15000 });
+// a busy computer: until the board has its camera and its cards are on the screen (a fixed wait measured an empty board); from far away they are one picture, not elements
+const drawn = p => p.waitForFunction(() => S.view !== 'board' || S.cam && Board.M.size && (S.cam.k < BoardLite.LITE || document.querySelector('#plane .bcard')), null, { timeout: 15000 });
 async function open(n = 6, x = {}) {
   const c = await b.newContext(MOB ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2, userAgent: 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Mobile Safari/537.36' } : { viewport: { width: 1366, height: 768 }, permissions: ['clipboard-read', 'clipboard-write'] });
   await c.route(u => !/^(127\.0\.0\.1|localhost)$/.test(u.hostname) || u.port === '8787', r => r.abort()); await c.routeWebSocket(/realtime/, () => { });
