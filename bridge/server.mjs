@@ -11,6 +11,7 @@ import { join, dirname, extname, normalize } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { logUsage, fromClaude, fromGemini, estimate, usageSummary, checkCap, hash, cget, cput, noiseOf, sameKey, tesseract } from './thrift.mjs';
 import { vaultStatus, vaultWrite, checkDir } from './vault.mjs';
+import { transcribe } from './whisper.mjs';
 
 const CONF_DIR = join(homedir(), '.config', 'hizli-note');
 const CONF_FILE = join(CONF_DIR, 'bridge.json');
@@ -282,23 +283,6 @@ async function ocr(items) {
   } finally { for (const i of send) try { unlinkSync(i._imgPath); } catch { } }
 }
 
-// 95a: voice notes → text on this computer (whisper.cpp, no cloud): ffmpeg makes 16 kHz mono wav, whisper-cli in the mic language (tr/en/ar)
-const WHISPER_MODELS = ['ggml-small.bin', 'ggml-medium.bin', 'ggml-base.bin'].map(f => join(homedir(), '.local', 'share', 'whisper', f));
-const whisperBin = async () => (await which('whisper-cli')) ? 'whisper-cli' : (await which('whisper.cpp')) ? 'whisper.cpp' : null;
-async function transcribe(b64, mime, hint) {
-  const lang = /^(tr|en|ar)$/.test(hint || '') ? hint : 'auto'; // the app's mic language; auto guesses badly on short notes
-  const bin = await whisperBin(), model = WHISPER_MODELS.find(f => existsSync(f));
-  if (!bin || !model) return { ok: false, error: 'no-whisper' };
-  const id = randomBytes(6).toString('hex'), src = join(WORK_DIR, `voice-${id}.${/mp4|m4a|aac/.test(mime || '') ? 'm4a' : /ogg/.test(mime || '') ? 'ogg' : 'webm'}`), wav = join(WORK_DIR, `voice-${id}.wav`);
-  const run = (cmd, args, ms) => new Promise((ok, no) => execFile(cmd, args, { timeout: ms, maxBuffer: 8e6 }, (e, out, err) => e ? no(new Error(String(err || e.message).slice(-300))) : ok({ out: String(out), err: String(err) })));
-  writeFileSync(src, Buffer.from(b64, 'base64'));
-  try {
-    await run('ffmpeg', ['-y', '-loglevel', 'error', '-i', src, '-ar', '16000', '-ac', '1', wav], 60000);
-    const r = await run(bin, ['-m', model, '-l', lang, '-nt', '-np', '-t', '4', '-bs', '2', '-bo', '2', '-f', wav], 600000);
-    return { ok: true, text: r.out.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim(), lang };
-  } finally { for (const f of [src, wav]) try { unlinkSync(f); } catch { } }
-}
-
 const TAGS_SCHEMA = {
   type: 'object', required: ['map'],
   properties: { map: { type: 'array', items: { type: 'object', required: ['from', 'to'],
@@ -373,14 +357,15 @@ async function brief(saved, tasks) {
 
 // one line per day / month for the list's day headers and the board's month grid (61)
 const SUM_SCHEMA = { type: 'object', required: ['items'], properties: { items: { type: 'array', items: { type: 'object', required: ['key', 'line'],
-  properties: { key: { type: 'string' }, line: { type: 'string', description: 'one short line, max ~90 characters, in Turkish' } } } } } };
+  properties: { key: { type: 'string' }, line: { type: 'string', description: 'one short line, max ~90 characters, in the language most items of that group are written in' } } } } } };
 async function summaries(all) {
   // 148: a day / month whose items did not change keeps its line (cache); only changed groups are sent
   return perGroup('sum', all, g => (g.items || []).slice(0, 40).map(i => [i.type, i.title, (i.text || '').slice(0, 200), i.tags, i.chat]), x => x.line, groups => summaries0(groups));
 }
 async function summaries0(groups) {
   const system = 'You write one-line summaries of a person\'s day or month from the things they saved to themselves (notes, links, files, chats). ' +
-    'For each group write ONE short, plain Turkish line (max ~90 characters) naming the main things, like a diary index: "poultrycare demo, 3 fatura, annemle konuşma". ' +
+    'For each group write ONE short, plain line (max ~90 characters) naming the main things, like a diary index: "poultrycare demo, 3 fatura, annemle konuşma". ' +
+    'Write each line in the language most items of THAT group are written in (Turkish when unsure). ' +
     'No dates and no total item count (both are shown already), no "bu gün"/"bugün", no full sentences about yourself, no emojis. Group similar items ("4 link: yapay zeka"). Output only per schema.';
   const prompt = `Groups:\n${JSON.stringify(groups.map(g => ({ key: g.key, items: (g.items || []).slice(0, 40).map(i => ({ type: i.type, title: (i.title || '').slice(0, 120) || undefined, text: (i.text || '').slice(0, 200) || undefined, tags: i.tags?.length ? i.tags : undefined, chat: i.chat || undefined })) })))}`;
   return runClaude({ prompt, system, schema: SUM_SCHEMA, model: conf.organizeModel, kind: 'summaries', n: groups.length });
@@ -397,6 +382,22 @@ async function folderNames0(groups) {
     'Use the language most of the items are written in (Turkish when unsure). No emojis, no quotes, no "Klasör", no numbers. Different groups get different names. Output only per schema.';
   const prompt = `Groups:\n${JSON.stringify(groups.map(g => ({ key: g.key, items: (g.items || []).slice(0, 14).map(i => ({ type: i.type, title: (i.title || '').slice(0, 100) || undefined, tags: i.tags?.length ? i.tags.slice(0, 4) : undefined })) })))}`;
   return runClaude({ prompt, system, schema: FOLD_SCHEMA, model: conf.organizeModel, kind: 'folders', n: groups.length });
+}
+
+// 202: notes on one topic → one note, in the person's own words. The app checks every line against its quotes (merge.js) and never saves by itself.
+const MERGE_Q = { type: 'object', required: ['id', 'q'], properties: { id: { type: 'string' }, q: { type: 'string', description: 'exact words copied from that note' } } };
+const MERGE_SCHEMA = { type: 'object', required: ['title', 'out', 'lines'], properties: { title: { type: 'string' }, out: { type: 'array', items: { type: 'string' }, description: 'ids of notes that are about something else' },
+  lines: { type: 'array', items: { type: 'object', required: ['t', 'src'], properties: { t: { type: 'string' }, src: { type: 'array', items: MERGE_Q }, old: MERGE_Q } } } } };
+async function mergeNotes(notes) {
+  const system = 'One person wrote several short notes about the same thing on different days. Put them into one note. ' +
+    'Write short plain lines the way this person writes: reuse their words and their language (Turkish, English or Arabic, as in the notes). Put details about the same thing on one line; keep the order in which things were written. ' +
+    'No introduction, no summary, no conclusion, no headings, no "Label:" in front of every line, no bullets, no bold, no emojis, no advice, nothing that is not in the notes. Leave no fact out. ' +
+    'For every line give src: the note ids and the exact words copied from each note it comes from. ' +
+    'If a later note changes something (a price, a date, a decision), write the later one in t and src, and put the earlier one in old. Use old only for a real contradiction. ' +
+    'A word like "salı", "yarın" or "tomorrow" means the day counted from that note\'s date: write the real date instead ("5 Ocak Salı"). ' +
+    'If a note is about a different subject (it only shares a word), put its id in out and do not use it. title: 1-4 words, taken from the notes. Output only per schema.';
+  const body = notes.map(i => ({ id: String(i.id), date: String(i.date || '').slice(0, 10), text: String(i.text || '').slice(0, 1500) })), prompt = `Notes, oldest first:\n${JSON.stringify(body)}`;
+  return once('merge', [prompt], { prompt, system, schema: MERGE_SCHEMA, model: conf.organizeModel, kind: 'merge', n: notes.length });
 }
 
 // ---- link metadata ----
@@ -491,7 +492,7 @@ async function article(url) {
 // ---- relay (74): a phone without Tailscale reaches this bridge through Supabase Realtime (broadcast: nothing is stored).
 // Every message is AES-GCM sealed with a key made from the bridge token, so Supabase never sees the content, and only a
 // device that knows the token (the owner's own, via the synced 'bridge' record) can ask anything; others get no answer.
-const RELAY_PATHS = new Set(['/health', '/ai-conf', '/ask', '/organize', '/article', '/meta', '/check', '/ocr', '/tags', '/summaries', '/folders', '/board-plan', '/transcribe', '/brief', '/usage', '/usage-conf']);
+const RELAY_PATHS = new Set(['/health', '/ai-conf', '/ask', '/organize', '/article', '/meta', '/check', '/ocr', '/tags', '/summaries', '/folders', '/board-plan', '/transcribe', '/brief', '/merge', '/usage', '/usage-conf']);
 const RELAY_CHUNK = 180000;
 const relay = { ws: null, ref: 0, hb: null, retry: 0, key: null, keyFor: null, parts: new Map(), topic: '' };
 async function relayKey() {
@@ -696,7 +697,8 @@ http.createServer(async (req, res) => {
     }
     if (req.url === '/summaries') { const r = await summaries((body.groups || []).slice(0, 24)); console.log(`summaries ${body.groups?.length} ${Date.now() - t}ms`); return send(res, 200, r, origin); }
     if (req.url === '/folders') { const r = await folderNames((body.groups || []).slice(0, 30)); console.log(`folders ${body.groups?.length} ${Date.now() - t}ms`); return send(res, 200, r, origin); }
-    if (req.url === '/transcribe') { const r = await transcribe(String(body.audio || ''), String(body.mime || ''), String(body.lang || '')); console.log(`transcribe ${Math.round((body.audio || '').length / 1365)} KB ${Date.now() - t}ms`); return send(res, 200, r, origin); }
+    if (req.url === '/merge') { const ns = Array.isArray(body.notes) ? body.notes.slice(0, 5) : []; if (ns.length < 2) return send(res, 400, { error: 'two notes needed' }, origin); const r = await mergeNotes(ns); console.log(`merge ${body.notes?.length} ${Date.now() - t}ms`); return send(res, 200, r, origin); } // 202
+    if (req.url === '/transcribe') { const r = await transcribe({ audio: String(body.audio || ''), mime: String(body.mime || ''), lang: String(body.lang || ''), hint: String(body.hint || ''), dir: WORK_DIR }); console.log(`transcribe ${Math.round((body.audio || '').length / 1365)} KB ${Date.now() - t}ms`); return send(res, 200, r, origin); }
     if (req.url === '/brief') { const r = await brief((body.saved || []).slice(0, 40), (body.tasks || []).slice(0, 8)); console.log(`brief ${body.saved?.length} ${Date.now() - t}ms`); return send(res, 200, r, origin); } // 95b
     if (req.url === '/board-plan') { const r = await boardPlan(String(body.request || '').slice(0, 300), (body.items || []).slice(0, 120), (body.boards || []).slice(0, 60)); console.log(`board-plan ${body.items?.length} ${Date.now() - t}ms`); return send(res, 200, r, origin); }
     if (req.url === '/ask') {
