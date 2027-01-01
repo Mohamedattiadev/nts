@@ -1,0 +1,14 @@
+{
+  "madde": "202",
+  "tarih": "2027-01-01",
+  "nasil": "sahip \"önerilen iyi olsun\" dedi; seçimler önerilenler",
+  "secimler": {
+    "oneri-A": { "v": "y", "note": "Toparla'da" },
+    "oneri-B": { "v": "y", "note": "not penceresinde" },
+    "onizle-1": { "v": "y", "note": "bilgisayarda yan yana" },
+    "onizle-2": { "v": "y", "note": "telefonda alt alta" },
+    "celiski-1": { "v": "n", "note": "" },
+    "celiski-2": { "v": "y", "note": "yenisi yazılır, eskisi işaretli kalır" },
+    "sonuc": { "v": "y", "note": "Kaynaklar + Ayır" }
+  }
+}

@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="tr" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Nts · not birleştirme örneği</title>
+<link rel="stylesheet" href="../../style.css">
+<style>
+/* only what the app does not have yet; rows, windows, buttons and colours are the app's own style.css */
+body { overflow-x: hidden; }
+.list { padding-top: 62px; }
+.item.out { animation: out .22s var(--ease) forwards; } @keyframes out { to { opacity: 0; transform: translateX(16px); } }
+.group.in { animation: inn .3s var(--ease); } @keyframes inn { from { opacity: 0; transform: translateY(8px); } }
+.meta .mg-n { display: inline-flex; align-items: center; gap: 4px; }
+#say { bottom: 22px; width: max-content; max-width: calc(100vw - 24px); }
+#tell { position: sticky; top: 0; z-index: 3; margin: 0; padding: 14px 18px; text-align: center; font-size: 15.5px; font-weight: 550; background: var(--accent-soft); background-color: color-mix(in srgb, var(--accent) 10%, var(--bg)); } #tell:not([hidden]) + main .list { padding-top: 14px; } #tell:not([hidden]) + main .day { position: static; }
+.tell-in { margin: 0; padding: 10px 18px; font-size: 14px; font-weight: 550; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+/* the quiet line in a note's window */
+.mg-more { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 6px 6px 6px 12px; border-radius: 12px; background: var(--surface-2); text-align: start; }
+.mg-more > .i { color: var(--muted); } .mg-more > span:not(.btn) { flex: 1; min-width: 0; } .mg-more .btn { flex: none; } .mg-more .btn { background: var(--surface); border: 1px solid var(--line-2); }
+.mg-read { margin: 0; line-height: 1.6; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; }
+/* the preview window */
+dialog.mrg { overflow: hidden; } dialog.mrg .d-body { padding: 0; gap: 0; max-height: inherit; display: flex; flex-direction: column; }
+.mrg .d-head { padding: 12px 10px 10px 18px; margin: 0; border-bottom: 1px solid var(--line); }
+.mrg .d-head .type { color: var(--text); font-weight: 600; font-size: 15px; }
+.mg-scroll { overflow-y: auto; flex: 1; min-height: 0; }
+.mg-foot { display: flex; align-items: center; gap: 8px; padding: 10px 14px calc(10px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+.mg-foot p { flex: 1; margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.4; } .mg-foot .btn { min-height: 44px; }
+.mg-foot .btn:disabled { background: var(--surface-3); color: var(--muted); opacity: 1; cursor: default; }
+.mg-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); height: 100%; } .mg-two > div { padding: 16px 18px 20px; overflow-y: auto; min-width: 0; } .mg-two > .mg-new { border-inline-start: 1px solid var(--line); }
+.mg-cap { margin: 0 0 10px; font-size: 13px; font-weight: 600; color: var(--text-2); }
+.mg-old { padding: 10px 12px 12px; border: 1px solid var(--line); border-radius: 12px; } .mg-old + .mg-old { margin-top: 8px; }
+.mg-old.off > p { opacity: .45; } .mg-old header { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; font-size: 12.5px; color: var(--text-2); } .mg-old header .link-btn { margin-inline-start: auto; }
+.mg-no { flex: none; display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 6px; background: var(--surface-3); color: var(--text-2); font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.mg-old mark, .mg-src mark { background: none; color: inherit; border-radius: 4px; box-decoration-break: clone; -webkit-box-decoration-break: clone; transition: background .15s; } .mg-old mark.hit { background: var(--accent-soft); box-shadow: 0 0 0 3px var(--accent-soft); }
+.mg-title { margin: 0 0 8px; font-size: 20px; font-weight: 650; letter-spacing: -.015em; line-height: 1.3; outline: none; unicode-bidi: plaintext; text-align: start; }
+.mg-line { padding: 7px 8px; margin: 0 -8px; border-radius: 10px; line-height: 1.5; } .mg-line > div:first-child { display: flex; align-items: baseline; gap: 8px; }
+.mg-line .tx { flex: 1; min-width: 0; outline: none; border-radius: 4px; overflow-wrap: anywhere; } .mg-line .tx b { font-weight: 600; } .mg-line .tx:focus { box-shadow: 0 1px 0 var(--accent); }
+.mg-nos { display: inline-flex; gap: 4px; } .mg-nos button { min-width: 28px; height: 28px; display: grid; place-items: center; border-radius: 8px; } .mg-nos button:hover .mg-no, .mg-line.on .mg-no { background: var(--accent-soft); color: var(--accent); }
+.mg-line.on { background: var(--surface-2); }
+/* under each other: the line, then what you wrote */
+.mg-src { margin: 2px 0 0; padding: 0; list-style: none; color: var(--text-2); font-size: 13px; line-height: 1.5; } .mg-src li { display: flex; gap: 8px; padding: 1px 0; } .mg-src time { flex: none; width: 52px; color: var(--muted); } .mg-src q { quotes: none; min-width: 0; unicode-bidi: plaintext; text-align: start; flex: 1; }
+.mg-who { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 14px; } .mg-who button { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line-2); background: var(--surface); font-size: 13px; color: var(--text); } .mg-who button[aria-pressed="false"] { color: var(--muted); text-decoration: line-through; border-style: dashed; } .mg-who .i { color: var(--ok); } .mg-who [aria-pressed="false"] .i { display: none; }
+/* two notes disagree */
+.mg-dif { margin-top: 6px; border-radius: 10px; background: var(--hit-soft); padding: 8px 10px; font-size: 13.5px; } .mg-dif p { margin: 0; } .mg-dif .row { display: flex; align-items: center; gap: 8px; } .mg-dif .row p { flex: 1; min-width: 0; } .mg-dif .link-btn { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+.mg-dif label { display: flex; align-items: center; gap: 10px; min-height: 40px; cursor: pointer; } .mg-dif input { accent-color: var(--accent); width: 18px; height: 18px; margin: 0; flex: none; } .mg-dif small { color: var(--text-2); margin-inline-start: auto; font-size: 12.5px; white-space: nowrap; }
+/* Kaynaklar */
+.mg-srcs { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; } .mg-srcs details + details { border-top: 1px solid var(--line); } .mg-srcs summary { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 6px 12px; cursor: pointer; list-style: none; } .mg-srcs summary::-webkit-details-marker { display: none; } .mg-srcs summary .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mg-srcs summary small { color: var(--muted); font-size: 12.5px; } .mg-srcs summary .i { color: var(--muted); transition: rotate .15s; } .mg-srcs [open] summary .i { rotate: 90deg; } .mg-srcs [open] summary .t { visibility: hidden; } .mg-srcs details p { margin: 0; padding: 0 12px 12px; }
+.mg-tabs { display: none; }
+@media (min-width: 700px) { dialog.mrg.two { width: min(920px, calc(100vw - 48px)); height: min(560px, 90dvh); } dialog.mrg.two .d-body { height: 100%; } .mg-scroll.pad { padding: 16px 20px 20px; } }
+@media (max-width: 699px) {
+  dialog.mrg { height: 92dvh; max-height: 92dvh; } dialog.mrg .d-body { height: 100%; } .mg-scroll.pad { padding: 14px 16px 18px; }
+  .mg-tabs { display: flex; margin: 10px 14px 0; } .mg-tabs button { flex: 1; height: 38px; justify-content: center; }
+  .mg-two { display: block; height: auto; } .mg-two > div { padding: 14px 16px 20px; overflow: visible; } .mg-two > .mg-new { border: 0; } .mg-two[data-tab="new"] .mg-olds, .mg-two[data-tab="old"] .mg-new { display: none; } .mg-cap { display: none; }
+  .mg-nos button { min-width: 44px; height: 44px; margin: -11px 0; } .mg-nos { gap: 0; margin-inline-end: -8px; } .mg-line { padding-block: 10px; } .mg-who button, .mg-dif label { min-height: 44px; } .mg-foot { flex-wrap: wrap; } .mg-foot p { flex-basis: 100%; } .mg-foot .btn { flex: 1; }
+}
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<p id="tell" hidden></p>
+<main id="main"></main>
+<dialog id="win" class="drawer modal narrow"></dialog>
+<div id="say" class="toast" role="status" hidden></div>
+<script src="../ilk-acilis/icons.js"></script>
+<script src="frame.js"></script>
+</body>
+</html>
